@@ -87,7 +87,7 @@ $('theme').addEventListener('click', () => {
     ? root.dataset.theme === 'dark'
     : matchMedia('(prefers-color-scheme: dark)').matches;
   root.dataset.theme = dark ? 'light' : 'dark';
-  try { localStorage.setItem('launchpad:theme', root.dataset.theme); } catch (e) { /* память закрыта */ }
+  try { localStorage.setItem('home:theme', root.dataset.theme); } catch (e) { /* память закрыта */ }
 });
 
 refresh();
