@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="../common/base.css">
+<link rel="stylesheet" href="window.css">
+</head>
+<body>
+<header>
+  <h1 id="name"></h1>
+  <button class="icon" id="theme" type="button" title="Светлая или тёмная тема" aria-label="Светлая или тёмная тема"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg></button>
+</header>
+
+<div class="columns">
+  <main>
+    <div class="actions">
+      <button class="button button--ink" id="add-files" type="button">Добавить файл</button>
+      <button class="button" id="add-folder" type="button">Добавить папку</button>
+    </div>
+    <div class="notice" id="notice" role="alert" hidden>
+      <p id="notice-text"></p>
+      <button class="link" id="notice-close" type="button">Понятно</button>
+    </div>
+    <ul id="sites"></ul>
+    <p class="drop"><b>Перетащите сюда HTML-файлы или папки с&nbsp;сайтами</b>
+      <span>В&nbsp;папке должен быть index.html. Если странице нужны картинки и&nbsp;стили рядом, добавляйте всю папку.</span></p>
+  </main>
+
+  <aside>
+    <section class="card" id="ready" hidden>
+      <img id="qr" alt="QR-код с адресом">
+      <p class="address" id="address"></p>
+      <button class="button button--accent" id="copy" type="button">Скопировать</button>
+      <p class="hint">Наведите камеру планшета или телефона. Он должен быть в&nbsp;том&nbsp;же Wi-Fi, что и&nbsp;компьютер. Закроете окно — доступ выключится.</p>
+    </section>
+    <section class="card card--problem" id="problem-network" hidden>
+      <h2>Нет домашней сети</h2>
+      <p>Подключите компьютер к&nbsp;Wi-Fi. Код появится сам.</p>
+    </section>
+    <section class="card card--problem" id="problem-port" hidden>
+      <h2>Адрес занят</h2>
+      <p>Номер порта <b id="port"></b> сейчас использует другая программа. Закройте её, и&nbsp;код появится сам.</p>
+      <p>Или возьмите другой номер. Адрес изменится, и&nbsp;то, что страницы запомнили на&nbsp;планшете, начнётся заново.</p>
+      <button class="button" id="change-port" type="button">Взять другой номер</button>
+    </section>
+  </aside>
+</div>
+
+<dialog id="confirm" aria-labelledby="confirm-title">
+  <h2 id="confirm-title"></h2>
+  <p>Страница пропадёт с&nbsp;планшета. Сам файл останется на&nbsp;месте.</p>
+  <form method="dialog" class="actions">
+    <button class="button" value="no">Оставить</button>
+    <button class="button button--ink" value="yes">Убрать</button>
+  </form>
+</dialog>
+
+<div class="dropping" aria-hidden="true">Отпустите, чтобы добавить</div>
+<script src="window.js"></script>
+</body>
+</html>
