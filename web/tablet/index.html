@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{name}}</title>
+<link rel="icon" href="/_/common/icon.svg">
+<link rel="stylesheet" href="/_/common/base.css">
+<link rel="stylesheet" href="/_/tablet/tablet.css">
+<script>
+  // до первой отрисовки, чтобы не мигнуть чужой темой
+  try { document.documentElement.dataset.theme = localStorage.getItem('launchpad:theme') || ''; } catch (e) { /* память закрыта */ }
+</script>
+</head>
+<body>
+<header class="bar">
+  <a class="back" id="back" href="#" aria-label="Все файлы" hidden><span aria-hidden="true">←</span> <span class="back__text">Все файлы</span></a>
+  <nav class="tabs" id="tabs" aria-label="Файлы" hidden></nav>
+  <strong class="name" id="name">{{name}}</strong>
+  <a class="icon" id="full" title="На весь экран" aria-label="На весь экран" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></svg></a>
+  <button class="icon" id="theme" type="button" title="Светлая или тёмная тема" aria-label="Светлая или тёмная тема"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg></button>
+</header>
+<main>
+  <div class="home" id="home">
+    <h1>Все файлы</h1>
+    <div class="cards" id="cards"></div>
+    <p class="empty" id="empty" hidden>Пока пусто. Добавьте страницы в&nbsp;окне программы на&nbsp;компьютере, они появятся здесь.</p>
+    <p class="empty" id="offline" hidden>Компьютер не&nbsp;отвечает. Проверьте, что окно программы открыто, а&nbsp;планшет в&nbsp;том&nbsp;же Wi-Fi.</p>
+  </div>
+</main>
+<script src="/_/tablet/tablet.js"></script>
+</body>
+</html>

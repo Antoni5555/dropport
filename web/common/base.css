@@ -1,0 +1,44 @@
+/* Общее для окна на компьютере и главной на планшете: шрифты, цвета, кнопки */
+@font-face { font-family: 'Manrope'; font-weight: 400; font-display: swap; src: url(fonts/manrope-latin-400.woff2) format('woff2'); }
+@font-face { font-family: 'Manrope'; font-weight: 400; font-display: swap; src: url(fonts/manrope-cyrillic-400.woff2) format('woff2'); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: 'Manrope'; font-weight: 600; font-display: swap; src: url(fonts/manrope-latin-600.woff2) format('woff2'); }
+@font-face { font-family: 'Manrope'; font-weight: 600; font-display: swap; src: url(fonts/manrope-cyrillic-600.woff2) format('woff2'); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: 'Unbounded'; font-weight: 600; font-display: swap; src: url(fonts/unbounded-latin-600.woff2) format('woff2'); }
+@font-face { font-family: 'Unbounded'; font-weight: 600; font-display: swap; src: url(fonts/unbounded-cyrillic-600.woff2) format('woff2'); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: 'JetBrains Mono'; font-weight: 400; font-display: swap; src: url(fonts/jetbrains-mono-latin-400.woff2) format('woff2'); }
+@font-face { font-family: 'JetBrains Mono'; font-weight: 400; font-display: swap; src: url(fonts/jetbrains-mono-cyrillic-400.woff2) format('woff2'); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+
+/* light-dark(светлая, тёмная). Без data-theme тема берётся из системы */
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f3f3f1, #0b0b0c);
+  --surface: light-dark(#fff, #151517);
+  --surface-2: light-dark(#ebebe8, #1e1e21);
+  --border: light-dark(#dcdcd7, #2a2a2e);
+  --text: light-dark(#0e0e0e, #e4e4df);
+  --muted: light-dark(#62625e, #9a9a95);
+  --ink: light-dark(#0e0e0e, #eff1ed);
+  --on-ink: light-dark(#fff, #0e0e0e);
+  --focus: light-dark(#4d5c00, #dcf25c);
+  --error: light-dark(#c5221f, #f87171);
+  --accent: #dcf25c;
+}
+:root[data-theme=light] { color-scheme: light; }
+:root[data-theme=dark] { color-scheme: dark; }
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 400 17px/1.5 Manrope, system-ui, sans-serif; }
+h1, h2 { margin: 0; font-family: Unbounded, Manrope, sans-serif; font-weight: 600; letter-spacing: -.02em; line-height: 1.2; }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+.icon {
+  display: grid; place-items: center; flex: none;
+  width: 44px; height: 44px; padding: 0;
+  border: 1px solid var(--border); border-radius: 50%;
+  background: var(--surface); color: var(--text); cursor: pointer;
+}
+.icon:hover { border-color: var(--text); }
+.icon svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+.message { margin: 0; padding: 20vh 24px; text-align: center; font-size: 20px; }
