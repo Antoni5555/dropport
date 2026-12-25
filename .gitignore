@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# Тесты
+.pytest_cache/
+.coverage
+
+# Секреты
+.env
+
+# Редакторы
+.idea/
+.vscode/
+
+# Добавленные сайты и состояние приложения
+data/
+
+# Локальные рабочие заметки — не в репозитории
+docs/roles/
+docs/handoff/
+docs/decisions.md
