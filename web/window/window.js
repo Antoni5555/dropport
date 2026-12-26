@@ -165,14 +165,15 @@ $('theme').addEventListener('click', () => {
   act(pywebview.api.set_theme(dark ? 'light' : 'dark'));
 });
 
-// Без preventDefault окно само откроет брошенный файл вместо программы.
+// Без preventDefault окно само откроет брошенный файл вместо программы. Нужен и на входе:
+// мышь только зашла на новую кнопку или строку, и здесь же файл отпустили.
 // Пути файлов получает Python: см. _on_drop в main.py
 let inside = 0;   // вход и выход приходят от каждого элемента под мышью
 function dragging(count) {
   inside = Math.max(0, count);
   document.body.classList.toggle('over', inside > 0);
 }
-document.addEventListener('dragenter', () => dragging(inside + 1));
+document.addEventListener('dragenter', (e) => { e.preventDefault(); dragging(inside + 1); });
 document.addEventListener('dragleave', () => dragging(inside - 1));
 document.addEventListener('dragover', (e) => e.preventDefault());
 document.addEventListener('drop', (e) => { e.preventDefault(); dragging(0); });
