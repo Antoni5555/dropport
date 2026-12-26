@@ -1,4 +1,4 @@
-"""Запуск программы: окно, где добавляют страницы, и раздача для планшета."""
+"""Запуск программы: окно, где добавляют файлы, и раздача для планшета."""
 import json
 import logging
 import os
@@ -31,6 +31,9 @@ class WindowApi:
     def state(self):
         self._sharing.check()
         url = self._sharing.url
+        sites = self._store.sites[::-1]
+        # в папке могло появиться новое. Большую не ждём: досчитается к следующему разу
+        self._store.reader.read([site.path for site in sites if site.is_folder()], .2)
         return {
             'name': NAME,
             'theme': self._store.theme,
@@ -38,7 +41,7 @@ class WindowApi:
             'qr': segno.make(url).svg_data_uri(border=3) if url else '',
             'port': self._store.port,
             'problem': self._sharing.problem,
-            'sites': [self._row(site) for site in reversed(self._store.sites)],
+            'sites': [self._row(site) for site in sites],
         }
 
     def _row(self, site):
@@ -46,13 +49,13 @@ class WindowApi:
         return {
             'id': site.id, 'label': site.label, 'path': site.path,
             'folder': site.is_folder(), 'problem': site.problem(),
-            'pages': None if tree is None else count(tree),
+            'type': site.type(),
+            'amount': None if tree is None else count(tree),   # страницы, документы
         }
 
     def add_files(self):
         return self._add(self._window.create_file_dialog(
-            webview.FileDialog.OPEN, allow_multiple=True,
-            file_types=('Страницы (*.html;*.htm)',)))
+            webview.FileDialog.OPEN, allow_multiple=True))
 
     def add_folder(self):
         return self._add(self._window.create_file_dialog(webview.FileDialog.FOLDER))
@@ -102,8 +105,6 @@ def main():
         system.offer_webview2()
         return
     system.set_window_class()
-    # папки читаем заранее, чтобы планшет получил список сразу
-    store.reader.read([site.path for site in store.sites if site.is_folder()], 0)
     awake = system.keep_awake()    # noqa: F841 — держим, пока окно открыто
     api._window = webview.create_window(
         NAME, (WEB / 'window' / 'index.html').as_uri(), js_api=api,
@@ -111,8 +112,9 @@ def main():
         background_color='#0b0b0c' if store.theme == 'dark' else '#f3f3f1')
     api._window.events.loaded += api._on_loaded
     webview.start(icon=str(system.ICON), localization={
-        'linux.openFiles': 'Добавить страницы',
-        'linux.openFolder': 'Добавить папку со страницами',
+        'linux.openFiles': 'Добавить файлы',
+        'linux.openFolder': 'Добавить папку',
+        'windows.fileFilter.allFiles': 'Все файлы',
     })
     sharing.stop()
     # Окно могли закрыть посреди запроса. Не ждём ответа, которого уже не будет:

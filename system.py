@@ -31,8 +31,11 @@ def start_log():
 
 
 def is_hidden(path):
-    """Скрытый файл: на Linux имя с точки, на Windows ещё и отметка в свойствах."""
-    if path.name.startswith('.'):
+    """Скрытый файл: на Linux имя с точки, на Windows ещё и отметка в свойствах.
+
+    «~$Отчёт.docx» — туда же: Word держит такой файл рядом, пока документ открыт.
+    """
+    if path.name.startswith(('.', '~$')):
         return True
     return WINDOWS and bool(
         path.stat().st_file_attributes & stat.FILE_ATTRIBUTE_HIDDEN)

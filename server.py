@@ -1,13 +1,14 @@
-"""Раздача для планшета: главная со списком и добавленные страницы.
+"""Раздача для планшета: главная со списком, добавленные страницы и документы.
 
 Только просмотр. Добавить, убрать или изменить что-то отсюда нельзя.
 
 Адреса:
     /                  главная
-    /_/tree            все добавленные страницы и папки, одним деревом
+    /_/tree            все добавленные файлы и папки, одним деревом
     /_/common/…        свои стили и шрифты, /_/tablet/… — скрипты главной
-    /s/<id>/…          добавленная страница или папка
+    /s/<id>/…          добавленный файл или папка, ?download — скачать
 """
+import codecs
 import html
 import json
 import logging
@@ -21,10 +22,12 @@ from urllib.parse import quote, unquote, urlsplit
 
 import system
 from config import FIRST_PORT, NAME, WEB
+from folders import DOCUMENTS
 
-# Из чего состоят страницы. Файлы других типов не отдаём никогда: рядом со страницами
-# могут лежать код, базы, архивы и журналы, а папку видно всему домашнему Wi-Fi.
+# Что отдаём из папки: документы и то, из чего состоят страницы. Файлы других типов —
+# никогда: рядом могут лежать код, базы, архивы и журналы, а папку видно всему Wi-Fi.
 TYPES = {
+    **DOCUMENTS,
     # страницы, стили, скрипты, данные
     '.html': 'text/html; charset=utf-8',
     '.htm': 'text/html; charset=utf-8',
@@ -34,7 +37,6 @@ TYPES = {
     '.json': 'application/json; charset=utf-8',
     '.webmanifest': 'application/manifest+json',
     '.wasm': 'application/wasm',
-    '.pdf': 'application/pdf',
     # картинки и трёхмерные модели
     '.svg': 'image/svg+xml',
     '.png': 'image/png',
@@ -71,6 +73,13 @@ TYPES = {
     '.vtt': 'text/vtt; charset=utf-8',
     '.srt': 'text/plain; charset=utf-8',
 }
+# Что ещё можно открыть, если файл добавили отдельно. Остальное браузер скачает
+TEXT = 'text/plain'
+SINGLE = {
+    '.txt': TEXT, '.md': TEXT, '.csv': TEXT,
+    '.key': 'application/vnd.apple.keynote',
+}
+UNKNOWN = 'application/octet-stream'
 
 
 def find_file(folder, relative):
@@ -90,6 +99,20 @@ def find_file(folder, relative):
     except (OSError, ValueError, RuntimeError):
         return None
     return path
+
+
+def charset(file):
+    """Кодировка текста. Блокнот Windows мог сохранить и не в UTF-8."""
+    if file.read(2) in (codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE):
+        return 'utf-16'
+    file.seek(0)
+    decoder = codecs.getincrementaldecoder('utf-8')()
+    try:
+        while piece := file.read(1 << 20):
+            decoder.decode(piece)
+    except UnicodeDecodeError:
+        return 'windows-1251'
+    return 'utf-8'
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -153,7 +176,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         if root.is_file():                   # один файл: соседние не отдаём
             only = relative in ('/', f'/{root.name}')
-            self.send_file(root if only else None)
+            self.send_file(root if only else None, single=True)
             return
         path = find_file(root, relative)
         if path and path.is_dir():
@@ -176,7 +199,9 @@ class Handler(BaseHTTPRequestHandler):
             if site.path in folders:
                 item['items'] = store.reader.tree(site.path)   # None — ещё читаем
                 if item['items'] == []:
-                    continue                 # страниц в папке больше нет
+                    continue                 # показывать в папке больше нечего
+            elif site.type():                # документ: тип и имя для «Скачать»
+                item['name'] = Path(site.path).name
             tree.append(item)
         self.send_text(200, json.dumps(tree, ensure_ascii=False), 'application/json')
 
@@ -206,19 +231,24 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('Cache-Control', 'no-store')
         self.end_headers()
 
-    def send_file(self, path):
-        kind = TYPES.get(path.suffix.lower()) if path else None
+    def send_file(self, path, single=False):
+        """single — файл добавили отдельно, тогда отдаём любой тип."""
+        suffix = path.suffix.lower() if path else ''
+        kind = TYPES.get(suffix) or single and SINGLE.get(suffix, UNKNOWN)
         try:
-            file = path.open('rb') if kind and path.is_file() else None
+            file = path.open('rb') if path and kind and path.is_file() else None
         except OSError:
             file = None                      # нет прав или файл только что убрали
         if file is None:
             self.send_page(404, 'Такого файла нет')
             return
         with file:
-            self.send_opened(file, kind)
+            if kind == TEXT:
+                kind = f'{TEXT}; charset={charset(file)}'
+            download = kind == UNKNOWN or urlsplit(self.path).query == 'download'
+            self.send_opened(file, kind, path.name if download else '')
 
-    def send_opened(self, file, kind):
+    def send_opened(self, file, kind, save_as):
         size = file.seek(0, 2)
         start, end, status = 0, size - 1, 200
         # Safari не играет видео, если сервер не отдаёт его кусками (Range)
@@ -239,7 +269,12 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header('Content-Type', kind)
         self.send_header('Content-Length', str(end - start + 1))
+        self.send_header('X-Content-Type-Options', 'nosniff')   # тип не угадывать
         self.send_header('Accept-Ranges', 'bytes')
+        if save_as:                          # русские буквы в заголовке — только так
+            name = quote(save_as, safe='', errors='replace')
+            self.send_header('Content-Disposition',
+                             f"attachment; filename*=UTF-8''{name}")
         # браузер не показывает старую копию: правка видна после обновления
         self.send_header('Cache-Control', 'no-cache')
         if status == 206:

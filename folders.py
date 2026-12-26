@@ -1,4 +1,4 @@
-"""Что показать из добавленной папки: её страницы и вложенные папки со страницами."""
+"""Что показать из добавленной папки: страницы, документы и папки, где они есть."""
 import logging
 import os
 import time
@@ -8,6 +8,27 @@ from concurrent.futures import ThreadPoolExecutor, wait
 from system import is_hidden
 
 PAGES = ('.html', '.htm')
+# Документы, которые видно из папки. Текстовых файлов и .key (Keynote) здесь нет
+# нарочно: в папках с проектами это служебные записи, а .key бывает и секретным ключом
+DOCUMENTS = {
+    '.pdf': 'application/pdf',
+    '.doc': 'application/msword',
+    '.docx':
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    '.rtf': 'application/rtf',
+    '.odt': 'application/vnd.oasis.opendocument.text',
+    '.xls': 'application/vnd.ms-excel',
+    '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    '.ods': 'application/vnd.oasis.opendocument.spreadsheet',
+    '.ppt': 'application/vnd.ms-powerpoint',
+    '.pptx':
+        'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    '.odp': 'application/vnd.oasis.opendocument.presentation',
+    '.pages': 'application/vnd.apple.pages',
+    '.numbers': 'application/vnd.apple.numbers',
+    '.epub': 'application/epub+zip',
+}
+SHOWN = (*PAGES, *DOCUMENTS)
 # библиотеки и служебное: страницы в них чужие
 SKIP = {'node_modules', 'venv', '__pycache__', 'site-packages'}
 
@@ -23,16 +44,21 @@ def visible(folder):
         return []            # нет прав или папку только что убрали
 
 
-def is_page(entry):
-    return entry.name.lower().endswith(PAGES) and entry.is_file()
+def is_page(name):
+    return name.lower().endswith(PAGES)
 
 
-def has_pages(folder):
-    """Есть ли страницы здесь или глубже. Поиск встаёт на первой найденной."""
+def is_shown(entry):
+    """Попадает ли файл из папки в список."""
+    return entry.name.lower().endswith(SHOWN) and entry.is_file()
+
+
+def has_files(folder):
+    """Есть ли что показать здесь или глубже. Поиск встаёт на первом найденном."""
     queue = deque([folder])
     while queue:
         for entry in visible(queue.popleft()):
-            if is_page(entry):
+            if is_shown(entry):
                 return True
             if entry.is_dir():
                 queue.append(entry.path)
@@ -40,8 +66,18 @@ def has_pages(folder):
 
 
 def count(items):
-    """Сколько страниц в дереве."""
-    return sum(count(item['items']) if 'items' in item else 1 for item in items)
+    """Сколько в дереве страниц и сколько документов."""
+    pages = documents = 0
+    for item in items:
+        if 'items' in item:
+            inside = count(item['items'])
+            pages += inside[0]
+            documents += inside[1]
+        elif is_page(item['name']):
+            pages += 1
+        else:
+            documents += 1
+    return pages, documents
 
 
 class Reader:
@@ -54,7 +90,7 @@ class Reader:
     """
 
     def __init__(self):
-        self.levels = {}     # папка → (когда менялась, имена страниц, пути папок)
+        self.levels = {}     # папка → (когда менялась, имена файлов, пути папок)
         self.trees = {}      # добавленная папка → её дерево
         self.jobs = {}       # добавленная папка → чтение, которое идёт сейчас
         self.pool = ThreadPoolExecutor(4)
@@ -77,15 +113,15 @@ class Reader:
             logging.exception('Не получилось прочитать папку')
 
     def _items(self, folder):
-        pages, folders = self._level(folder)
-        items = [{'name': name} for name in pages]
+        files, folders = self._level(folder)
+        items = [{'name': name} for name in files]
         for path in folders:
-            if inner := self._items(path):   # папки без страниц не показываем
+            if inner := self._items(path):   # пустые папки не показываем
                 items.append({'name': os.path.basename(path), 'items': inner})
         return items
 
     def _level(self, folder):
-        """Страницы и папки одного уровня. У папки меняется время, когда в ней
+        """Файлы и папки одного уровня. У папки меняется время, когда в ней
         что-то добавили, убрали или переименовали. Время прежнее — не читаем."""
         try:
             changed = os.stat(folder).st_mtime_ns
@@ -97,6 +133,6 @@ class Reader:
             entries = sorted(visible(folder), key=lambda entry: entry.name)
             self.levels[folder] = (
                 changed,
-                [entry.name for entry in entries if is_page(entry)],
+                [entry.name for entry in entries if is_shown(entry)],
                 [entry.path for entry in entries if entry.is_dir()])
         return self.levels[folder][1:]

@@ -5,7 +5,7 @@ import socket
 import subprocess
 import threading
 from http.client import HTTPConnection
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
 import pytest
 
@@ -14,6 +14,9 @@ import system
 from config import NAME
 from server import Sharing, TabletServer
 from sites import Store
+
+
+OFFICE = 'application/vnd.openxmlformats-officedocument'
 
 
 @pytest.fixture
@@ -125,16 +128,17 @@ def test_links_do_not_lead_outside(get, store, folder):
 @pytest.mark.parametrize('name', [
     'app.py', 'db.sqlite3', 'dump.sql', 'backup.zip', 'server.log', 'README.md',
     'notes.txt', 'run.sh', 'key.pem', 'style.css.map', 'Makefile', 'id_rsa',
-    'page.html.bak', 'config.yml', 'app.PY',
+    'page.html.bak', 'config.yml', 'app.PY', 'notes.TXT', 'table.csv', 'private.key',
+    'Makefile.docx.bak', '~$Отчёт.docx', '.Отчёт.docx',
 ])
-def test_only_parts_of_pages_are_served(get, store, folder, name):
+def test_closed_files_of_a_folder(get, store, folder, name):
     (folder / name).write_text('SECRET')
     (folder / 'docs' / name).write_text('SECRET')
     base = add(store, folder)                # есть index.html, но правило то же
-    for url in (f'{base}/{name}', f'{base}/docs/{name}'):
-        answer = get(url)
-        assert answer.status == 404
-        assert b'SECRET' not in answer.body
+    for url in (f'{base}/{quote(name)}', f'{base}/docs/{quote(name)}'):
+        for answer in (get(url), get(f'{url}?download')):
+            assert answer.status == 404
+            assert b'SECRET' not in answer.body
 
 
 @pytest.mark.parametrize('name, kind', [
@@ -142,11 +146,24 @@ def test_only_parts_of_pages_are_served(get, store, folder, name):
     ('a.vtt', 'text/vtt; charset=utf-8'), ('a.wasm', 'application/wasm'),
     ('a.js', 'text/javascript; charset=utf-8'), ('a.pdf', 'application/pdf'),
     ('a.json', 'application/json; charset=utf-8'), ('a.webp', 'image/webp'),
+    ('a.DOC', 'application/msword'), ('a.rtf', 'application/rtf'),
+    ('a.xls', 'application/vnd.ms-excel'), ('a.epub', 'application/epub+zip'),
+    ('a.odt', 'application/vnd.oasis.opendocument.text'),
+    ('a.ods', 'application/vnd.oasis.opendocument.spreadsheet'),
+    ('a.odp', 'application/vnd.oasis.opendocument.presentation'),
+    ('a.ppt', 'application/vnd.ms-powerpoint'),
+    ('a.pages', 'application/vnd.apple.pages'),
+    ('a.numbers', 'application/vnd.apple.numbers'),
+    ('a.docx', f'{OFFICE}.wordprocessingml.document'),
+    ('a.xlsx', f'{OFFICE}.spreadsheetml.sheet'),
+    ('a.pptx', f'{OFFICE}.presentationml.presentation'),
 ])
 def test_types_of_files(get, store, folder, name, kind):
     (folder / name).write_text('x')
     answer = get(f'{add(store, folder)}/{name}')
     assert (answer.status, answer.headers['Content-Type']) == (200, kind)
+    assert answer.headers['X-Content-Type-Options'] == 'nosniff'
+    assert answer.headers['Content-Disposition'] is None   # открыть, а не скачать
 
 
 def test_tree_follows_the_disk(get, store, folder):
@@ -202,6 +219,65 @@ def test_single_file_hides_its_neighbours(get, store, tmp_path):
     assert get(f'{base}/{quote(page.name)}').body == b'guide'
     assert get(f'{base}/other.html').status == 404
     assert get(f'{base}/settings/settings.json').status == 404
+
+
+@pytest.mark.parametrize('name, kind, saved', [
+    ('Отчёт.docx', f'{OFFICE}.wordprocessingml.document', False),
+    ('Слайды.key', 'application/vnd.apple.keynote', False),
+    ('заметки.txt', 'text/plain; charset=utf-8', False),
+    ('README.MD', 'text/plain; charset=utf-8', False),
+    ('таблица.csv', 'text/plain; charset=utf-8', False),
+    ('архив.zip', 'application/octet-stream', True),
+    ('app.py', 'application/octet-stream', True),
+    ('Makefile', 'application/octet-stream', True),
+])
+def test_any_single_file(get, store, tmp_path, name, kind, saved):
+    (tmp_path / name).write_text('Привет', encoding='utf-8')
+    (tmp_path / 'other.docx').write_text('SECRET')
+    base = add(store, tmp_path / name)
+    answer = get(f'{base}/{quote(name)}')
+    assert (answer.status, answer.body.decode()) == (200, 'Привет')
+    assert answer.headers['Content-Type'] == kind
+    assert answer.headers['X-Content-Type-Options'] == 'nosniff'
+    assert bool(answer.headers['Content-Disposition']) == saved
+    assert get(f'{base}/other.docx').status == 404
+    [site] = json.loads(get('/_/tree').body)
+    assert site == {'id': store.sites[0].id, 'label': (tmp_path / name).stem,
+                    'name': name}
+
+
+@pytest.mark.parametrize('encoding, declared', [
+    ('utf-8', 'utf-8'), ('utf-8-sig', 'utf-8'),
+    ('windows-1251', 'windows-1251'), ('utf-16', 'utf-16'),
+])
+def test_russian_text_is_readable(get, store, tmp_path, encoding, declared):
+    # длиннее куска, которым читаем: буква из двух байтов попадёт на границу
+    text = 'x' + 'Ещё один день ' * 80_000
+    (tmp_path / 'a.txt').write_bytes(text.encode(encoding))
+    answer = get(f'{add(store, tmp_path / "a.txt")}/a.txt')
+    assert answer.headers['Content-Type'] == f'text/plain; charset={declared}'
+    assert answer.body.decode(declared).lstrip('\ufeff') == text
+
+
+@pytest.mark.parametrize('name', [
+    'Отчёт за март.docx', 'a"b;c%20&#?.pdf', "it's (1).xlsx", '100%.epub',
+])
+def test_download_keeps_the_name(get, store, folder, name):
+    (folder / name).write_text('x')
+    address = f'{add(store, folder)}/{quote(name)}'
+    assert get(address).headers['Content-Disposition'] is None
+    header = get(f'{address}?download').headers['Content-Disposition']
+    kind, saved = header.split("; filename*=UTF-8''")
+    assert (kind, unquote(saved)) == ('attachment', name)
+    assert get(f'{address}?download', 'HEAD').headers['Content-Disposition'] == header
+
+
+def test_pdf_by_pieces(get, store, folder):
+    (folder / 'a.pdf').write_bytes(bytes(range(100)))
+    answer = get(f'{add(store, folder)}/a.pdf', Range='bytes=10-12')
+    assert (answer.status, answer.body) == (206, bytes([10, 11, 12]))
+    assert answer.headers['Content-Range'] == 'bytes 10-12/100'
+    assert answer.headers['Content-Type'] == 'application/pdf'
 
 
 def test_nothing_else_is_visible(get, store, folder):

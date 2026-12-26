@@ -14,6 +14,11 @@ const plural = (n, one, few, many) => {
   return `${n} ${a === 1 && b !== 11 ? one : a > 1 && a < 5 && (b < 12 || b > 14) ? few : many}`;
 };
 
+// «12 страниц, 3 документа»: сразу видно, что из папки станет доступно по Wi-Fi
+const count = ([pages, documents]) => [
+  (pages || !documents) && plural(pages, 'страница', 'страницы', 'страниц'),
+  documents && plural(documents, 'документ', 'документа', 'документов')].filter(Boolean).join(', ');
+
 function element(tag, className = '', text = '') {
   const node = document.createElement(tag);
   node.className = className;
@@ -47,12 +52,13 @@ function row(site) {
   text.append(label, path);
 
   let amount = '';
-  if (site.folder && !site.problem) amount = site.pages === null ? 'читаю…' : plural(site.pages, 'страница', 'страницы', 'страниц');
+  if (site.folder && !site.problem) amount = site.amount ? count(site.amount) : 'читаю…';
   const remove = button('round', '', () => askRemove([site]));
   remove.title = 'Убрать из списка';
   remove.setAttribute('aria-label', `Убрать «${site.label}»`);
   remove.append(icon('remove'));
-  li.append(icon(site.folder ? 'folder' : 'page'), text, element('span', 'amount', amount), remove);
+  li.append(icon(site.folder ? 'folder' : 'page'), text,
+    element('span', site.type ? 'type' : 'amount', site.type || amount), remove);
   return li;
 }
 
@@ -90,8 +96,8 @@ function draw() {
   $('drop').hidden = amount > ROOMY;
   $('drop').classList.toggle('drop--first', !amount);
   $('drop-buttons').hidden = amount > 0;
-  $('drop-title').textContent = amount ? 'Перетащите сюда ещё' : 'Перетащите сюда страницу или папку';
-  $('drop-text').textContent = `${amount ? 'Файл или папку.' : 'Подойдёт HTML-файл или папка с такими файлами.'} `
+  $('drop-title').textContent = amount ? 'Перетащите сюда ещё' : 'Перетащите сюда файл или папку';
+  $('drop-text').textContent = `${amount ? 'Файл или папку.' : 'Подойдут страницы HTML, PDF, Word, Excel и любые другие файлы.'} `
     + 'Если странице нужны картинки и стили рядом, берите всю папку.';
 
   $('problem-network').hidden = state.problem !== 'network';
@@ -136,7 +142,7 @@ function askRemove(sites) {
     ? `Убрать «${site.label}»?` : `Убрать ${plural(sites.length, 'строку', 'строки', 'строк')} из списка?`;
   $('confirm-text').textContent = site.problem
     ? `На планшете ${one ? 'этого' : 'их'} уже не видно.`
-    : `С планшета ${site.folder ? 'папка' : 'страница'} пропадёт, а на компьютере останется на месте.`;
+    : `С планшета ${site.folder ? 'папка' : site.type ? 'файл' : 'страница'} пропадёт, а на компьютере останется на месте.`;
   $('confirm').returnValue = '';
   $('confirm').onclose = () => {
     if ($('confirm').returnValue === 'yes') act(pywebview.api.remove(sites.map(({ id }) => id)));

@@ -67,7 +67,12 @@ iframe.open { visibility: visible; }
 /* кнопка-таблетка 32px, но нажимается 44px */
 .item__in { position: relative; flex: none; align-self: center; gap: 2px; height: 32px; margin-right: 12px; padding: 0 8px 0 12px; border-radius: 99px; background: var(--surface-2); color: var(--text); font-size: 14px; white-space: nowrap; }
 .item__in::after { position: absolute; inset: -6px -8px; content: ''; }
+/* документ: вместо второй строки пометка типа, справа «Скачать» */
+.item .item__type { display: flex; gap: 8px; align-items: center; margin-top: 3px; }
+.item__type .way { overflow: hidden; min-width: 0; text-overflow: ellipsis; }
+.item__get { display: grid; place-items: center; flex: none; align-self: center; width: var(--hit); height: var(--hit); margin-right: 8px; border-radius: 12px; color: inherit; }
 @media (hover: hover) {
+  .item__get:hover { background: var(--surface-2); }
   .mark:hover, .here:not([disabled]):hover, .tool:hover, .crumbs a:hover, .crumbs button:hover { background: var(--surface-2); }
   .tiles .item:has(.item__go:hover) { border-color: var(--text); }
   .near .item__go:hover, .rail button:hover { background: var(--surface-2); }

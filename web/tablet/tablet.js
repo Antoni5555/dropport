@@ -1,13 +1,14 @@
-// Главная на планшете и телефоне. Состояний два: список и страница. Что открыто, записано
+// Главная на планшете и телефоне. Состояний два: список и страница. Документы открывает
+// сам планшет, мы только возвращаем туда, откуда ушли. Что открыто, записано
 // в адресе после «#», поэтому «Назад» и обновление страницы работают сами:
 //   (пусто)              все файлы      ?q=слово   поиск по ним
 //   <id>/Видео/          список папки: на конце косая черта
 //   <id>/Видео/1.html    страница       ?full      она же без шапки
 import { $, el, groups, note, plural, row, sectionsOf } from './draw.js';
-import { HOME, build, instead, lists, pageAt, pages, path, search, way } from './tree.js';
+import { HOME, build, files, instead, lists, pageAt, pages, path, search, way } from './tree.js';
 
 const NAME = document.title;   // название программы подставил сервер
-const MANY = 12;               // страниц больше — появляются поиск и «Недавние»
+const MANY = 12;               // файлов больше — появляются поиск и «Недавние»
 const ALIVE = 8;               // столько открытых страниц держим в памяти
 const FOUND = 60;              // столько найденного показываем
 
@@ -46,10 +47,12 @@ async function refresh() {
     received = answer;
     build(JSON.parse(answer));
   }
-  if (first && !location.hash && lists.get('').items.length === 1) {
-    // Добавлено что-то одно: открываем сразу. Именно новой записью: просто поменять адрес,
+  const [only, second] = lists.get('')?.items || [];
+  if (first && !location.hash && only && !second && only.kind !== 'document') {
+    // Добавлено что-то одно: открываем сразу. Только не документ: шапки у него нет,
+    // и «Назад» открывало бы его снова и снова. Именно новой записью: просто поменять адрес,
     // пока страница грузится, Safari считает заменой, и «Назад» увело бы мимо главной
-    history.pushState(null, '', `#${lists.get('').items[0].place}`);
+    history.pushState(null, '', `#${only.place}`);
     show();
   } else if ($('screen').hidden) {       // читают страницу: её не трогаем
     if (pages.has(parse().place)) drawHead(parse().place);
@@ -61,7 +64,7 @@ async function refresh() {
 }
 
 // ---------- Экран со списком ----------
-const scrolls = {};     // где остановились в каждом списке
+const scrolls = load('sessionStorage', 'scrolls', {});   // где остановились в каждом списке
 let drawn = null;       // какой список нарисован сейчас
 
 // Путь над списком. Длинный сворачивается в «…», чтобы остаться в одной строке
@@ -78,7 +81,7 @@ function drawCrumbs(steps, whole) {
 function drawList(place, query) {
   const list = lists.get(place);
   const home = !place;
-  const big = home && pages.size > MANY;
+  const big = home && files > MANY;
   $('heading').textContent = list.title;
   $('crumbs').hidden = home;
   drawCrumbs(way(place).slice(0, -1));
@@ -92,8 +95,8 @@ function drawList(place, query) {
     const recent = big ? load('localStorage', 'recent', []).filter((one) => pages.has(one)).slice(0, 3) : [];
     const last = recent.map((one) => row({ ...pages.get(one), inside: '' }, { where: path(pages.get(one).list) || HOME }));
     groups($('groups'), [['Недавние', last], ...sectionsOf(list, pages.get(list.start))], list.items.length > MANY);
-    if (list.reading) note('Читаю папку…', 'Она большая, в первый раз это небыстро. Страницы появятся сами.');
-    else if (!list.items.length) note('Пока пусто', `Перетащите страницу или папку в окно ${NAME} на компьютере. Здесь она появится сама.`);
+    if (list.reading) note('Читаю папку…', 'Она большая, в первый раз это небыстро. Список появится сам.');
+    else if (!list.items.length) note('Пока пусто', `Перетащите файл или папку в окно ${NAME} на компьютере. Здесь всё появится само.`);
   }
   const key = `${place}?${query}`;
   if (key !== drawn) $('screen').scrollTop = scrolls[key] || 0;
@@ -107,8 +110,8 @@ function drawFound(query) {
     const rows = all.slice(0, FOUND).map(({ item, where }) => row(item, { where: where || HOME }));
     return [`${title} · ${all.length > FOUND ? `первые ${FOUND} из ` : ''}${all.length}`, rows];
   };
-  groups($('groups'), [section('folder', 'Папки'), section('page', 'Страницы')], true);
-  if (!found.length) note('Ничего не нашлось', 'Поиск смотрит на имена файлов и папок, но не на текст внутри страниц.');
+  groups($('groups'), [section('folder', 'Папки'), section('page', 'Страницы'), section('document', 'Документы')], true);
+  if (!found.length) note('Ничего не нашлось', 'Поиск смотрит на имена файлов и папок, но не на текст внутри них.');
 }
 
 // Списка нет, вместо него сообщение
@@ -186,7 +189,7 @@ function drawHead(place) {
   document.title = `${page.title} — ${NAME}`;
   $('title').textContent = page.title;
   $('where').replaceChildren(el('bdi', {}, path(page.list)));
-  $('here').disabled = pages.size === 1;
+  $('here').disabled = files === 1;
   $('here').setAttribute('aria-label', `${page.title}. Что рядом`);
 
   const around = lists.get(page.list).items.filter((item) => item.kind === 'page');
@@ -286,7 +289,8 @@ $('leave').addEventListener('click', () => {
 $('here').addEventListener('click', () => panel(!document.body.classList.contains('opened')));
 $('shade').addEventListener('click', () => panel(false));
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') panel(false); });
-$('panel').addEventListener('click', (e) => { if (e.target.closest('[aria-current=page]')) show(); });   // уже открыта
+// Нажали на страницу, которая уже открыта, или на документ: из него вернёмся к странице
+$('panel').addEventListener('click', (e) => { if (e.target.closest('[aria-current=page], .item__go[href^="/s/"]')) show(); });
 
 $('mark').addEventListener('click', () => {
   if (location.hash.slice(1)) return;                 // дальше сработает сама ссылка
@@ -329,10 +333,16 @@ window.addEventListener('hashchange', () => {
   show();
   if (!$('screen').hidden) refresh();
 });
+// Из документа браузер возвращает или прежнюю страницу целиком, или загружает её заново
+function keepSpots() {
+  save('sessionStorage', 'spots', spots);
+  save('sessionStorage', 'scrolls', scrolls);
+}
 document.addEventListener('visibilitychange', () => {
-  save('sessionStorage', 'spots', spots);             // iPad выгружает вкладки, пока на них не смотрят
+  keepSpots();                                        // iPad выгружает вкладки, пока на них не смотрят
   if (!document.hidden) refresh();
 });
-window.addEventListener('pagehide', () => save('sessionStorage', 'spots', spots));
+window.addEventListener('pagehide', keepSpots);
+window.addEventListener('pageshow', (e) => { if (e.persisted) refresh(); });
 setInterval(() => { if (!document.hidden && !$('screen').hidden) refresh(); }, 5000);
 refresh();

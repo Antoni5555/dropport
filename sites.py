@@ -1,4 +1,4 @@
-"""Список добавленных страниц и настройки. Всё хранится в одном JSON-файле."""
+"""Список добавленных файлов и папок и настройки. Всё хранится в одном JSON-файле."""
 import json
 import os
 import threading
@@ -6,14 +6,22 @@ import uuid
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from folders import PAGES, Reader, has_pages
+from folders import PAGES, Reader, has_files, is_page
+from system import is_hidden
 
 
 @dataclass
 class Site:
     id: str       # часть адреса: /s/<id>/
-    path: str     # HTML-файл или папка со страницами
+    path: str     # файл или папка
     label: str    # подпись в списке
+    folder: bool = None   # папку узнаем и после того, как она пропадёт
+
+    def __post_init__(self):
+        if self.folder is None:
+            # запись старой версии: файлами тогда были только HTML
+            path = Path(self.path)
+            self.folder = path.is_dir() or path.suffix.lower() not in PAGES
 
     def problem(self):
         """Что не так с файлом. Пустая строка — всё в порядке."""
@@ -24,8 +32,13 @@ class Site:
 
     def is_folder(self):
         path = Path(self.path)
-        # пропавшую узнаём по имени: из файлов здесь бывают только HTML
-        return path.is_dir() or not path.exists() and path.suffix.lower() not in PAGES
+        return path.is_dir() or self.folder and not path.exists()
+
+    def type(self):
+        """Пометка документа: DOCX, PDF. У папок и страниц её нет."""
+        if self.is_folder() or is_page(self.path):
+            return ''
+        return Path(self.path).suffix[1:].upper() or 'ФАЙЛ'
 
 
 def too_much(path):
@@ -84,25 +97,26 @@ class Store:
         if path.is_dir():
             if problem := too_much(path):
                 return problem
-            if not has_pages(path):
-                return f'В папке «{path.name}» нет HTML-страниц'
+            if not has_files(path):
+                return f'В папке «{path.name}» нет ни страниц, ни документов'
         elif not path.is_file():
             return f'Файл «{path.name}» не найден'
-        elif path.suffix.lower() not in PAGES:
-            return f'«{path.name}» — не HTML-файл'
+        elif is_hidden(path):
+            return f'«{path.name}» — скрытый или служебный файл, такие не добавляем'
         # «index» ни о чём не говорит, берём имя папки
         named = path.parent if path.stem.lower() == 'index' else path
         label = named.name if named.is_dir() else named.stem
         with self.lock:
             if any(site.path == str(path) for site in self.sites):
                 return f'«{path.name}» уже в списке'
-            if any(site.label == label for site in self.sites):
-                label = f'{label} — {named.parent.name}'
-            site = Site(uuid.uuid4().hex[:8], str(path), label or str(path))
+            site = Site(uuid.uuid4().hex[:8], str(path), label or str(path),
+                        path.is_dir())
+            # «Отчёт» DOCX и «Отчёт» PDF и так различаются пометкой
+            if any((other.label, other.type()) == (label, site.type())
+                   for other in self.sites):
+                site.label = f'{label} — {named.parent.name}'
             self.sites.append(site)
             self._save()
-        if path.is_dir():
-            self.reader.read([site.path], .2)   # маленькая успеет, большая потом
         return ''
 
     def rename(self, site_id, label):
