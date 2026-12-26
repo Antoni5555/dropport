@@ -27,7 +27,8 @@ def test_icon_exists():
     ('Thumbs.db', 0x2, True),        # отметка «скрытый» в свойствах файла
     ('photo.jpg', 0x20, False),      # обычная отметка «архивный»
 ])
-def test_hidden_files(name, marks, hidden):
+def test_hidden_files(monkeypatch, name, marks, hidden):
+    monkeypatch.setattr(system, 'WINDOWS', True)
     info = SimpleNamespace(st_file_attributes=marks)
     assert system.is_hidden(SimpleNamespace(name=name, stat=lambda: info)) == hidden
 

@@ -5,39 +5,74 @@
 Адреса:
     /                  главная
     /_/list            список страниц для главной
+    /_/folder/<id>/…   что лежит в добавленной папке
     /_/common/…        свои стили и шрифты, /_/tablet/… — скрипт главной
     /s/<id>/…          добавленная страница или папка
 """
 import html
 import json
 import logging
-import mimetypes
 import re
 import socketserver
 import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
-from urllib.parse import unquote, urlsplit
+from pathlib import Path, PurePosixPath
+from urllib.parse import quote, unquote, urlsplit
 
 import system
 from config import FIRST_PORT, NAME, WEB
+from folders import contents
 
-TYPES = mimetypes.MimeTypes()    # встроенный список, без настроек системы
-for suffix, kind in {
-    '.avif': 'image/avif',
-    '.webp': 'image/webp',
-    '.woff': 'font/woff',
-    '.woff2': 'font/woff2',
+# Из чего состоят страницы. Файлы других типов не отдаём никогда: рядом со страницами
+# могут лежать код, базы, архивы и журналы, а папку видно всему домашнему Wi-Fi.
+TYPES = {
+    # страницы, стили, скрипты, данные
+    '.html': 'text/html; charset=utf-8',
+    '.htm': 'text/html; charset=utf-8',
+    '.css': 'text/css; charset=utf-8',
+    '.js': 'text/javascript; charset=utf-8',
+    '.mjs': 'text/javascript; charset=utf-8',
+    '.json': 'application/json; charset=utf-8',
     '.webmanifest': 'application/manifest+json',
-}.items():
-    TYPES.add_type(kind, suffix)
-
-
-def content_type(path):
-    kind = TYPES.guess_type(path.name)[0] or 'application/octet-stream'
-    text = kind.startswith('text/') or kind == 'application/json'
-    return f'{kind}; charset=utf-8' if text else kind
+    '.wasm': 'application/wasm',
+    '.pdf': 'application/pdf',
+    # картинки и трёхмерные модели
+    '.svg': 'image/svg+xml',
+    '.png': 'image/png',
+    '.apng': 'image/apng',
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.gif': 'image/gif',
+    '.webp': 'image/webp',
+    '.avif': 'image/avif',
+    '.bmp': 'image/bmp',
+    '.ico': 'image/x-icon',
+    '.glb': 'model/gltf-binary',
+    '.gltf': 'model/gltf+json',
+    # шрифты
+    '.woff2': 'font/woff2',
+    '.woff': 'font/woff',
+    '.ttf': 'font/ttf',
+    '.otf': 'font/otf',
+    # видео, звук, субтитры
+    '.mp4': 'video/mp4',
+    '.m4v': 'video/mp4',
+    '.mov': 'video/quicktime',
+    '.webm': 'video/webm',
+    '.ogv': 'video/ogg',
+    '.mp3': 'audio/mpeg',
+    '.m4a': 'audio/mp4',
+    '.aac': 'audio/aac',
+    '.wav': 'audio/wav',
+    '.flac': 'audio/flac',
+    '.ogg': 'audio/ogg',
+    '.oga': 'audio/ogg',
+    '.opus': 'audio/ogg',
+    '.weba': 'audio/webm',
+    '.vtt': 'text/vtt; charset=utf-8',
+    '.srt': 'text/plain; charset=utf-8',
+}
 
 
 def find_file(folder, relative):
@@ -80,10 +115,10 @@ class Handler(BaseHTTPRequestHandler):
             self.send_file(find_file(WEB, own_url[1]))
         elif url == '/_/list':
             self.send_list()
-        elif site := self.site_from_referer():
-            # Страница просит «/css/style.css» и думает, что она одна на сервере.
-            # Отправляем браузер в её папку: /s/<id>/css/style.css
-            self.redirect(f'/s/{site.id}{self.path}')
+        elif folder_url := re.fullmatch(r'/_/folder/(\w+)/(.*)', url, re.DOTALL):
+            self.send_folder(*folder_url.groups())
+        elif self.redirect_to_referer(url):
+            pass
         elif url == '/':
             page = (WEB / 'tablet' / 'index.html').read_text(encoding='utf-8')
             page = page.replace('{{name}}', html.escape(NAME))
@@ -91,13 +126,26 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self.send_page(404, 'Такой страницы нет')
 
-    def site_from_referer(self):
-        """Добавленная страница, которая прислала запрос, или None."""
+    def redirect_to_referer(self, url):
+        """Страница просит «/css/style.css» и думает, что она одна на сервере.
+
+        Отправляем браузер в добавленную папку: /s/<id>/css/style.css. Если там такого
+        нет, спускаемся к странице: сайт мог лежать глубже, в /s/<id>/мой-сайт/.
+        """
         referer = urlsplit(self.headers.get('Referer', ''))
-        page = re.match(r'/s/(\w+)/', referer.path)
-        if page and referer.netloc == self.server.host:
-            return self.server.store.find(page[1])
-        return None
+        page = re.match(r'/s/(\w+)(/.*)', unquote(referer.path), re.DOTALL)
+        site = page and self.server.store.find(page[1])
+        if not site or referer.netloc != self.server.host:
+            return False
+        wanted = 'index.html' if url == '/' else url.lstrip('/')
+        # «x» нужен адресам папок: у «/blog/x» папка — «/blog», а не корень
+        folders = [str(folder).rstrip('/')
+                   for folder in reversed(PurePosixPath(page[2] + 'x').parents)]
+        found = (folder for folder in folders
+                 if find_file(site.path, f'{folder}/{wanted}'))
+        folder = next(found, '')             # нет нигде — ответим «нет файла»
+        self.redirect(f'/s/{site.id}{quote(folder)}{self.path}')
+        return True
 
     def send_site(self, site, relative):
         if relative is None:                 # /s/<id> без косой черты
@@ -121,10 +169,20 @@ class Handler(BaseHTTPRequestHandler):
         self.send_file(path)
 
     def send_list(self):
-        sites = [{'id': site.id, 'label': site.label}
-                 for site in self.server.store.sites]
-        text = json.dumps(sites, ensure_ascii=False)
-        self.send_text(200, text, 'application/json')
+        self.send_json([
+            {'id': site.id, 'label': site.label, 'folder': Path(site.path).is_dir()}
+            for site in self.server.store.sites])
+
+    def send_folder(self, site_id, relative):
+        site = self.server.store.find(site_id)
+        folder = find_file(site.path, relative) if site else None
+        if folder and folder.is_dir():
+            self.send_json(contents(folder))
+        else:
+            self.send_page(404, 'Папку перенесли или удалили')
+
+    def send_json(self, data):
+        self.send_text(200, json.dumps(data, ensure_ascii=False), 'application/json')
 
     def send_page(self, status, message):
         self.send_text(status, (
@@ -135,7 +193,7 @@ class Handler(BaseHTTPRequestHandler):
         ), 'text/html')
 
     def send_text(self, status, text, kind):
-        body = text.encode()
+        body = text.encode(errors='replace')   # имя файла бывает в старой кодировке
         self.send_response(status)
         self.send_header('Content-Type', f'{kind}; charset=utf-8')
         self.send_header('Content-Length', str(len(body)))
@@ -153,15 +211,16 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def send_file(self, path):
+        kind = TYPES.get(path.suffix.lower()) if path else None
         try:
-            file = path.open('rb') if path and path.is_file() else None
+            file = path.open('rb') if kind and path.is_file() else None
         except OSError:
             file = None                      # нет прав или файл только что убрали
         if file is None:
             self.send_page(404, 'Такого файла нет')
             return
         with file:
-            self.send_opened(file, content_type(path))
+            self.send_opened(file, kind)
 
     def send_opened(self, file, kind):
         size = file.seek(0, 2)

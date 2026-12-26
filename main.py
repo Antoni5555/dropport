@@ -103,7 +103,7 @@ def main():
     api._window.events.loaded += api._on_loaded
     webview.start(icon=str(system.ICON), localization={
         'linux.openFiles': 'Добавить страницы',
-        'linux.openFolder': 'Добавить папку с сайтом',
+        'linux.openFolder': 'Добавить папку со страницами',
     })
     sharing.stop()
     # Окно могли закрыть посреди запроса. Не ждём ответа, которого уже не будет:

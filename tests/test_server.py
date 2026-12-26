@@ -69,7 +69,8 @@ def test_home_page_and_list(get, store, folder):
     add(store, folder)
     assert NAME in get('/').body.decode()
     [site] = json.loads(get('/_/list').body)
-    assert site == {'id': store.sites[0].id, 'label': 'site'}   # без пути на диске
+    # пути на диске планшет не видит
+    assert site == {'id': store.sites[0].id, 'label': 'site', 'folder': True}
 
 
 def test_folder_opens_with_its_files(get, store, folder):
@@ -112,6 +113,62 @@ def test_links_do_not_lead_outside(get, store, folder):
     base = add(store, folder)
     for url in ('/link.txt', '/up/secret.txt', '/env.txt', '/loop'):
         assert get(base + url).status == 404
+
+
+@pytest.mark.parametrize('name', [
+    'app.py', 'db.sqlite3', 'dump.sql', 'backup.zip', 'server.log', 'README.md',
+    'notes.txt', 'run.sh', 'key.pem', 'style.css.map', 'Makefile', 'id_rsa',
+    'page.html.bak', 'config.yml', 'app.PY',
+])
+def test_only_parts_of_pages_are_served(get, store, folder, name):
+    (folder / name).write_text('SECRET')
+    (folder / 'docs' / name).write_text('SECRET')
+    base = add(store, folder)                # есть index.html, но правило то же
+    for url in (f'{base}/{name}', f'{base}/docs/{name}'):
+        answer = get(url)
+        assert answer.status == 404
+        assert b'SECRET' not in answer.body
+
+
+@pytest.mark.parametrize('name, kind', [
+    ('a.JPG', 'image/jpeg'), ('a.woff2', 'font/woff2'), ('a.mp3', 'audio/mpeg'),
+    ('a.vtt', 'text/vtt; charset=utf-8'), ('a.wasm', 'application/wasm'),
+    ('a.js', 'text/javascript; charset=utf-8'), ('a.pdf', 'application/pdf'),
+    ('a.json', 'application/json; charset=utf-8'), ('a.webp', 'image/webp'),
+])
+def test_types_of_files(get, store, folder, name, kind):
+    (folder / name).write_text('x')
+    answer = get(f'{add(store, folder)}/{name}')
+    assert (answer.status, answer.headers['Content-Type']) == (200, kind)
+
+
+def test_folder_level_by_level(get, store, folder):
+    (folder / 'docs' / 'deep').mkdir()
+    (folder / 'docs' / 'deep' / 'a.html').write_text('')
+    (folder / 'Глава 10.html').write_text('')
+    (folder / 'Глава 2.htm').write_text('')
+    base = add(store, folder).replace('/s/', '/_/folder/')
+    level = json.loads(get(f'{base}/').body)
+    assert [(item['label'], item['folder']) for item in level] == [
+        ('index', False), ('Глава 2', False), ('Глава 10', False), ('docs', True)]
+    level = json.loads(get(f'{base}/docs/').body)
+    assert [item['name'] for item in level] == ['index.html', 'deep']
+    (folder / 'docs' / 'new.html').write_text('')     # заново добавлять папку не надо
+    assert 'new.html' in get(f'{base}/docs/').body.decode()
+
+
+@pytest.mark.parametrize('url', [
+    '/no/', '/../', '/%2e%2e/', '/.git/', '/index.html', '//etc/',
+])
+def test_folder_outside_is_not_listed(get, store, folder, url):
+    base = add(store, folder).replace('/s/', '/_/folder/')
+    assert get(base + url).status == 404
+    assert get('/_/folder/nope/').status == 404
+
+
+def test_single_file_is_not_a_folder(get, store, folder):
+    base = add(store, folder / 'index.html').replace('/s/', '/_/folder/')
+    assert get(f'{base}/').status == 404
 
 
 @pytest.mark.skipif(not system.WINDOWS, reason='такая отметка есть только на Windows')
@@ -163,6 +220,24 @@ def test_paths_from_root(get, store, folder):
     assert get('/', Referer=page).headers['Location'] == f'{base}/'
     assert get('/css/style.css').status == 404
     assert get('/css/style.css', Referer=f'http://evil.example{base}/').status == 404
+
+
+def test_paths_from_root_of_a_nested_site(get, store, tmp_path):
+    site = tmp_path / 'all' / 'мой сайт'
+    (site / 'css').mkdir(parents=True)
+    (site / 'blog').mkdir()
+    for name in ('index.html', 'css/style.css', 'blog/index.html'):
+        (site / name).write_text('')
+    base = add(store, tmp_path / 'all')
+    nested = f'{base}/{quote(site.name)}'
+    for page in ('/', '/index.html', '/blog/', '/blog/index.html'):
+        referer = f'http://{get.host}{nested}{page}'
+        answer = get('/css/style.css?v=1', Referer=referer)
+        assert answer.headers['Location'] == f'{nested}/css/style.css?v=1'
+        assert get('/', Referer=referer).headers['Location'] == f'{nested}/'
+        # нет нигде — обычный ответ «нет файла», а не круг из перенаправлений
+        lost = get('/no.css', Referer=referer).headers['Location']
+        assert lost == f'{base}/no.css' and get(lost).status == 404
 
 
 def test_edited_file_is_fresh(get, store, folder):

@@ -32,8 +32,10 @@ def start_log():
 
 def is_hidden(path):
     """Скрытый файл: на Linux имя с точки, на Windows ещё и отметка в свойствах."""
-    marks = getattr(path.stat(), 'st_file_attributes', 0)
-    return path.name.startswith('.') or bool(marks & stat.FILE_ATTRIBUTE_HIDDEN)
+    if path.name.startswith('.'):
+        return True
+    return WINDOWS and bool(
+        path.stat().st_file_attributes & stat.FILE_ATTRIBUTE_HIDDEN)
 
 
 def home_address():

@@ -6,21 +6,34 @@ import uuid
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+from folders import PAGES, has_pages
+
 
 @dataclass
 class Site:
     id: str       # часть адреса: /s/<id>/
-    path: str     # HTML-файл или папка с index.html
+    path: str     # HTML-файл или папка со страницами
     label: str    # подпись на вкладке
 
     def problem(self):
         """Что не так с файлом. Пустая строка — всё в порядке."""
-        path = Path(self.path)
-        if not path.exists():
+        # окно спрашивает каждые 3 секунды, поэтому внутрь папки не заглядываем
+        if not Path(self.path).exists():
             return 'Файл или папку перенесли или удалили'
-        if path.is_dir() and not (path / 'index.html').is_file():
-            return 'В папке больше нет index.html'
         return ''
+
+
+def too_much(path):
+    """Папка, которую нельзя открывать целиком. Пустая строка — можно."""
+    path = path.resolve()
+    if os.path.ismount(path):
+        return ('Диск целиком добавлять нельзя: по Wi-Fi стало бы видно всё, '
+                'что на нём лежит. Добавьте нужную папку внутри него')
+    home = Path.home().resolve()
+    if path == home or path in home.parents:
+        return ('Домашнюю папку целиком добавлять нельзя: по Wi-Fi стали бы видны '
+                'личные файлы. Добавьте нужную папку внутри неё')
+    return ''
 
 
 class Store:
@@ -63,11 +76,13 @@ class Store:
         """Добавить файл или папку. Возвращает текст ошибки или пустую строку."""
         path = Path(path).absolute()
         if path.is_dir():
-            if not (path / 'index.html').is_file():
-                return f'В папке «{path.name}» нет файла index.html'
+            if problem := too_much(path):
+                return problem
+            if not has_pages(path):
+                return f'В папке «{path.name}» нет HTML-страниц'
         elif not path.is_file():
             return f'Файл «{path.name}» не найден'
-        elif path.suffix.lower() not in ('.html', '.htm'):
+        elif path.suffix.lower() not in PAGES:
             return f'«{path.name}» — не HTML-файл'
         if path.is_dir():
             label = path.name

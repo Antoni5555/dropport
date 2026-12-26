@@ -1,4 +1,6 @@
 """Список страниц: добавление, подписи и сохранение между запусками."""
+from pathlib import Path
+
 import pytest
 
 from sites import Store
@@ -34,11 +36,12 @@ def test_labels(store, tmp_path):
 
 
 def test_what_cannot_be_added(store, tmp_path):
-    (tmp_path / 'empty').mkdir()
+    (tmp_path / 'empty' / 'node_modules').mkdir(parents=True)
+    (tmp_path / 'empty' / 'node_modules' / 'demo.html').write_text('')
     (tmp_path / 'notes.txt').write_text('')
     page = tmp_path / 'page.html'
     page.write_text('')
-    assert 'нет файла index.html' in store.add(tmp_path / 'empty')
+    assert store.add(tmp_path / 'empty') == 'В папке «empty» нет HTML-страниц'
     assert 'не HTML-файл' in store.add(tmp_path / 'notes.txt')
     assert 'не найден' in store.add(tmp_path / 'gone.html')
     assert store.add(page) == ''
@@ -63,9 +66,40 @@ def test_problem_is_reported(store, tmp_path):
     store.add(site)
     assert store.sites[0].problem() == ''
     index.unlink()
-    assert 'index.html' in store.sites[0].problem()
+    assert store.sites[0].problem() == ''      # без страниц, но папка на месте
     site.rmdir()
     assert 'удалили' in store.sites[0].problem()
+
+
+def test_folder_without_index(store, tmp_path):
+    deep = tmp_path / 'all' / 'part' / 'one'
+    deep.mkdir(parents=True)
+    (deep / 'Page.HTML').write_text('')
+    assert store.add(tmp_path / 'all') == ''
+
+
+def test_too_much_cannot_be_added(store, tmp_path, monkeypatch):
+    home = tmp_path / 'users' / 'me'
+    home.mkdir(parents=True)
+    (home / 'index.html').write_text('')
+    monkeypatch.setattr(Path, 'home', lambda: home)
+    for path in (home, home.parent):
+        assert 'Домашнюю папку' in store.add(path)
+    assert 'Диск целиком' in store.add(Path(home.anchor))
+    assert store.sites == []
+    (home / 'site').mkdir()
+    (home / 'site' / 'index.html').write_text('')
+    assert store.add(home / 'site') == ''
+
+
+def test_old_settings_are_kept(store):
+    store.file.parent.mkdir()
+    old = ('{"port": 8700, "theme": "dark", "sites": [{"id": "50de82ba", '
+           '"path": "/no/such/site", "label": "Старый сайт"}]}')
+    store.file.write_text(old, encoding='utf-8')
+    again = Store(store.file)
+    assert (again.port, again.theme) == (8700, 'dark')
+    assert again.sites[0].label == 'Старый сайт'
 
 
 def test_broken_settings_do_not_stop_the_program(store, tmp_path):
