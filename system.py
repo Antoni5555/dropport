@@ -73,6 +73,10 @@ def is_first_copy(show_window):
             ctypes.windll.user32.AllowSetForegroundWindow(-1)
         Client(name).close()   # само подключение и есть просьба показать окно
         return False
+    if WINDOWS:
+        import ctypes
+        # по этой метке установщик узнаёт, что программа открыта, и просит её закрыть
+        ctypes.windll.kernel32.CreateMutexW(None, False, APP_ID)
 
     def wait_for_others():
         while True:
