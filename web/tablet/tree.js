@@ -10,11 +10,11 @@ export const HOME = 'Все файлы';
 export const lists = new Map();     // место списка → { place, title, parent, items, start, reading }
 export const pages = new Map();     // место страницы → строка списка, где она лежит, и место этого списка
 export const instead = new Map();   // папка, у которой своего списка нет → что открыть вместо неё
-export let files = 0;               // сколько всего страниц и документов
+export let files = 0;               // сколько всего файлов
 
 const natural = new Intl.Collator('ru', { numeric: true, sensitivity: 'base' });   // 2 раньше 10
 const byTitle = (a, b) => natural.compare(a.title, b.title);
-const sum = (items, key) => items.reduce((all, item) => all + item[key], 0);
+const sum = (items) => items.reduce((all, item) => all + item.total, 0);
 const isFolder = (entry) => 'items' in entry;
 const isPage = (entry) => !isFolder(entry) && (!entry.name || /\.html?$/i.test(entry.name));   // без имени — страница, добавленная отдельно
 const isIndex = (entry) => isPage(entry) && /^index\./i.test(entry.name);
@@ -30,14 +30,14 @@ function documentItem(entry, place) {
   const title = label || withoutType(name);
   const type = name === withoutType(name) ? 'ФАЙЛ' : name.split('.').pop().toUpperCase();
   const address = `/s/${place}${entry.id ? `/${encodeURIComponent(name)}` : ''}`;
-  return { kind: 'document', title, type, name, address, place, pages: 0, documents: 1 };
+  return { kind: 'document', title, type, name, address, place, total: 1 };
 }
 
 // Чем станет файл или папка в списке. С компьютера приходит { name } или { name, items },
 // у того, что добавили в окне, ещё { id, label }, а имя — только у документов
 function resolve(entry, base, list, prefix = '') {
   const own = base + encodeURIComponent(entry.id || entry.name);
-  if (isPage(entry)) return addPage({ title: entry.label || withoutType(entry.name), place: own, pages: 1, documents: 0 }, list);
+  if (isPage(entry)) return addPage({ title: entry.label || withoutType(entry.name), place: own, total: 1 }, list);
   if (!isFolder(entry)) return documentItem(entry, own);
   const title = prefix + (entry.label || entry.name);
   const place = `${own}/`;
@@ -48,7 +48,7 @@ function resolve(entry, base, list, prefix = '') {
     const item = isFolder(only)
       ? resolve(only, place, list, `${title} › `)       // в папке только папка: один шаг, а не два
       : addPage({ title, note: isIndex(only) ? '' : withoutType(only.name),
-        place: place + encodeURIComponent(only.name), pages: 1, documents: 0 }, list);
+        place: place + encodeURIComponent(only.name), total: 1 }, list);
     instead.set(place, item.inside || item.place);
     return item;
   }
@@ -56,20 +56,19 @@ function resolve(entry, base, list, prefix = '') {
   const index = inside.find(isIndex);
   const start = index ? place + encodeURIComponent(index.name) : '';
   const items = inside.filter((kid) => kid !== index).map((kid) => resolve(kid, place, place)).sort(byTitle);
-  const documents = sum(items, 'documents');
-  const all = sum(items, 'pages') + (index ? 1 : 0);
+  const total = sum(items) + (index ? 1 : 0);
   const reading = !entry.items;
   lists.set(place, { place, title, parent: list, items, start, reading });
   return index
-    ? addPage({ title, place: start, inside: place, pages: all, documents }, list)
-    : { kind: 'folder', title, place, pages: all, documents, reading };
+    ? addPage({ title, place: start, inside: place, total }, list)
+    : { kind: 'folder', title, place, total, reading };
 }
 
 export function build(tree) {
   [lists, pages, instead].forEach((map) => map.clear());
   // на главной порядок как в окне: новые сверху
   const items = tree.map((entry) => resolve(entry, '', ''));
-  files = sum(items, 'pages') + sum(items, 'documents');
+  files = sum(items);
   lists.set('', { place: '', title: HOME, parent: null, items, start: '' });
 }
 

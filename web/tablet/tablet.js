@@ -4,7 +4,8 @@
 //   (пусто)              все файлы      ?q=слово   поиск по ним
 //   <id>/Видео/          список папки: на конце косая черта
 //   <id>/Видео/1.html    страница       ?full      она же без шапки
-import { $, el, groups, note, plural, row, sectionsOf } from './draw.js';
+import { $, el, groups, note, row, sectionsOf } from './draw.js';
+import { drawTree, stick, unfolded } from './panel.js';
 import { HOME, build, files, instead, lists, pageAt, pages, path, search, way } from './tree.js';
 
 const NAME = document.title;   // название программы подставил сервер
@@ -56,7 +57,7 @@ async function refresh() {
     show();
   } else if ($('screen').hidden) {       // читают страницу: её не трогаем
     if (pages.has(parse().place)) drawHead(parse().place);
-    if (document.body.classList.contains('opened') && lists.has(inPanel)) drawPanel(inPanel);
+    if (document.body.classList.contains('opened')) drawTree(parse().place);
   } else {
     if (!first) keepQuery();             // человек мог как раз набирать слово
     show();
@@ -95,7 +96,7 @@ function drawList(place, query) {
     const recent = big ? load('localStorage', 'recent', []).filter((one) => pages.has(one)).slice(0, 3) : [];
     const last = recent.map((one) => row({ ...pages.get(one), inside: '' }, { where: path(pages.get(one).list) || HOME }));
     groups($('groups'), [['Недавние', last], ...sectionsOf(list, pages.get(list.start))], list.items.length > MANY);
-    if (list.reading) note('Читаю папку…', 'Она большая, в первый раз это небыстро. Список появится сам.');
+    if (list.reading) note('Читаю папку…', 'Она большая, в первый раз это небыстро. Файлы появятся сами.');
     else if (!list.items.length) note('Пока пусто', `Перетащите файл или папку в окно ${NAME} на компьютере. Здесь всё появится само.`);
   }
   const key = `${place}?${query}`;
@@ -105,13 +106,13 @@ function drawList(place, query) {
 
 function drawFound(query) {
   const found = search(query);
-  const section = (kind, title) => {
-    const all = found.filter(({ item }) => item.kind === kind);
+  const section = (title, folders) => {
+    const all = found.filter(({ item }) => (item.kind === 'folder') === folders);
     const rows = all.slice(0, FOUND).map(({ item, where }) => row(item, { where: where || HOME }));
     return [`${title} · ${all.length > FOUND ? `первые ${FOUND} из ` : ''}${all.length}`, rows];
   };
-  groups($('groups'), [section('folder', 'Папки'), section('page', 'Страницы'), section('document', 'Документы')], true);
-  if (!found.length) note('Ничего не нашлось', 'Поиск смотрит на имена файлов и папок, но не на текст внутри них.');
+  groups($('groups'), [section('Папки', true), section('Файлы', false)], true);
+  if (!found.length) note('Ничего не нашлось', 'Поиск смотрит на имена файлов и папок, но не на текст внутри файлов.');
 }
 
 // Списка нет, вместо него сообщение
@@ -190,42 +191,24 @@ function drawHead(place) {
   $('title').textContent = page.title;
   $('where').replaceChildren(el('bdi', {}, path(page.list)));
   $('here').disabled = files === 1;
-  $('here').setAttribute('aria-label', `${page.title}. Что рядом`);
+  $('here').setAttribute('aria-label', `${page.title}. Все файлы деревом`);
 
   const around = lists.get(page.list).items.filter((item) => item.kind === 'page');
   const index = around.findIndex((item) => item.place === place);
   $('steps').hidden = around.length < 2;
   $('count').textContent = `${index + 1} из ${around.length}`;
-  for (const [id, item, word] of [['prev', around[index - 1], 'Предыдущая'], ['next', around[index + 1], 'Следующая']]) {
+  for (const [id, item, word] of [['prev', around[index - 1], 'Предыдущий'], ['next', around[index + 1], 'Следующий']]) {
     const link = $(id);
     if (item) link.href = `#${item.place}`; else link.removeAttribute('href');
-    link.setAttribute('aria-label', item ? `${word}: ${item.title}` : `${word}: дальше страниц нет`);
+    link.setAttribute('aria-label', item ? `${word}: ${item.title}` : `${word}: дальше файлов нет`);
     link.title = item ? item.title : '';
   }
   const recent = load('localStorage', 'recent', []).filter((one) => one !== place);
   save('localStorage', 'recent', [place, ...recent].slice(0, 12));
 }
 
-// ---------- Панель «Что рядом» ----------
-let inPanel = '';       // какой список в панели
-let short = true;       // длинный путь свёрнут
-
-function drawPanel(place) {
-  const here = parse().place;
-  const steps = way(place);
-  inPanel = place;
-  const stop = (text, onclick, current) => el('li', {}, el('button', { type: 'button', 'aria-current': current && 'true', onclick }, text));
-  const stops = steps.map((list) => stop(list.title, () => drawPanel(list.place), list.place === place));
-  if (short && steps.length > 5) {
-    const hidden = steps.length - 4;
-    stops.splice(1, hidden, stop(`… ещё ${plural(hidden, 'папка', 'папки', 'папок')}`, () => { short = false; drawPanel(place); }));
-  }
-  $('rail').replaceChildren(...stops);
-  const list = lists.get(place);
-  groups($('near'), sectionsOf(list, pages.get(list.start), { here, step: drawPanel }));
-  $('near').scrollTop = 0;
-  $('near').querySelector('.item--here, .item--way')?.scrollIntoView({ block: 'center' });
-}
+// ---------- Панель с деревом файлов ----------
+load('sessionStorage', 'unfolded', []).forEach((place) => unfolded.add(place));
 
 function panel(open) {
   if (open === document.body.classList.contains('opened')) return;
@@ -234,9 +217,13 @@ function panel(open) {
   $('panel').inert = !open;
   $('main').inert = open;
   if (open) {
-    short = true;
-    drawPanel(pages.get(parse().place)?.list || '');
-    ($('near').querySelector('[aria-current]') || $('near').querySelector('.item__go')).focus({ preventScroll: true });
+    const { place } = parse();
+    way(pages.get(place)?.list).slice(1).forEach((list) => unfolded.add(list.place));   // путь к открытому файлу
+    $('tree').scrollTop = 0;
+    drawTree(place);
+    const current = $('tree').querySelector('[aria-current]') || $('tree').querySelector('.twig__go');
+    current?.scrollIntoView({ block: 'center' });
+    current?.focus({ preventScroll: true });
     refresh();          // пока читали, на компьютере могли что-то добавить
   } else if ($('panel').contains(document.activeElement) || document.activeElement === document.body) $('here').focus();
 }
@@ -264,7 +251,7 @@ function show() {
     for (const frame of frames.values()) frame.classList.remove('open');
     if (offline) drawOffline();
     else if (lists.has(place)) drawList(place, query);
-    else drawMessage('Этой страницы больше нет', 'Её убрали или переименовали', 'Остальные страницы на месте.', el('a', { class: 'pill', href: '#' }, HOME));
+    else drawMessage('Этого файла больше нет', 'Его убрали или переименовали', 'Остальные файлы на месте.', el('a', { class: 'pill', href: '#' }, HOME));
     document.title = `${$('heading').textContent} — ${NAME}`;
   }
   clearTimeout(quiet);
@@ -290,7 +277,7 @@ $('here').addEventListener('click', () => panel(!document.body.classList.contain
 $('shade').addEventListener('click', () => panel(false));
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') panel(false); });
 // Нажали на страницу, которая уже открыта, или на документ: из него вернёмся к странице
-$('panel').addEventListener('click', (e) => { if (e.target.closest('[aria-current=page], .item__go[href^="/s/"]')) show(); });
+$('panel').addEventListener('click', (e) => { if (e.target.closest('[aria-current=page], [href^="/s/"]')) show(); });
 
 $('mark').addEventListener('click', () => {
   if (location.hash.slice(1)) return;                 // дальше сработает сама ссылка
@@ -337,6 +324,7 @@ window.addEventListener('hashchange', () => {
 function keepSpots() {
   save('sessionStorage', 'spots', spots);
   save('sessionStorage', 'scrolls', scrolls);
+  save('sessionStorage', 'unfolded', [...unfolded]);
 }
 document.addEventListener('visibilitychange', () => {
   keepSpots();                                        // iPad выгружает вкладки, пока на них не смотрят
@@ -344,5 +332,9 @@ document.addEventListener('visibilitychange', () => {
 });
 window.addEventListener('pagehide', keepSpots);
 window.addEventListener('pageshow', (e) => { if (e.persisted) refresh(); });
-setInterval(() => { if (!document.hidden && !$('screen').hidden) refresh(); }, 5000);
+window.addEventListener('resize', stick);             // планшет повернули
+// Читают страницу с закрытой панелью — списка не видно, спрашивать незачем
+setInterval(() => {
+  if (!document.hidden && (!$('screen').hidden || document.body.classList.contains('opened'))) refresh();
+}, 5000);
 refresh();

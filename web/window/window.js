@@ -14,10 +14,12 @@ const plural = (n, one, few, many) => {
   return `${n} ${a === 1 && b !== 11 ? one : a > 1 && a < 5 && (b < 12 || b > 14) ? few : many}`;
 };
 
-// «12 страниц, 3 документа»: сразу видно, что из папки станет доступно по Wi-Fi
-const count = ([pages, documents]) => [
-  (pages || !documents) && plural(pages, 'страница', 'страницы', 'страниц'),
-  documents && plural(documents, 'документ', 'документа', 'документов')].filter(Boolean).join(', ');
+// «17 файлов, из них 3 документа»: сразу видно, что из папки станет доступно по Wi-Fi
+function count([pages, documents]) {
+  const some = plural(documents, 'документ', 'документа', 'документов');
+  if (documents && !pages) return some;
+  return plural(pages + documents, 'файл', 'файла', 'файлов') + (documents ? `, из\u00a0них\u00a0${some.replace(' ', '\u00a0')}` : '');
+}
 
 function element(tag, className = '', text = '') {
   const node = document.createElement(tag);
@@ -97,8 +99,8 @@ function draw() {
   $('drop').classList.toggle('drop--first', !amount);
   $('drop-buttons').hidden = amount > 0;
   $('drop-title').textContent = amount ? 'Перетащите сюда ещё' : 'Перетащите сюда файл или папку';
-  $('drop-text').textContent = `${amount ? 'Файл или папку.' : 'Подойдут страницы HTML, PDF, Word, Excel и любые другие файлы.'} `
-    + 'Если странице нужны картинки и стили рядом, берите всю папку.';
+  $('drop-text').textContent = `${amount ? 'Файл или папку.' : 'Подойдут HTML, PDF, Word, Excel и любые другие файлы.'} `
+    + 'Если рядом лежат картинки и стили, берите всю папку.';
 
   $('problem-network').hidden = state.problem !== 'network';
   $('problem-port').hidden = state.problem !== 'port';
@@ -142,7 +144,7 @@ function askRemove(sites) {
     ? `Убрать «${site.label}»?` : `Убрать ${plural(sites.length, 'строку', 'строки', 'строк')} из списка?`;
   $('confirm-text').textContent = site.problem
     ? `На планшете ${one ? 'этого' : 'их'} уже не видно.`
-    : `С планшета ${site.folder ? 'папка' : site.type ? 'файл' : 'страница'} пропадёт, а на компьютере останется на месте.`;
+    : `С планшета ${site.folder ? 'папка' : 'файл'} пропадёт, а на компьютере останется на месте.`;
   $('confirm').returnValue = '';
   $('confirm').onclose = () => {
     if ($('confirm').returnValue === 'yes') act(pywebview.api.remove(sites.map(({ id }) => id)));

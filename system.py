@@ -145,7 +145,7 @@ def keep_awake():
     from gi.repository import Gio, GLib
     service = 'org.gnome.SessionManager'
     forbid_sleep = 4
-    request = (NAME, 0, 'Страницы открыты на планшете', forbid_sleep)
+    request = (NAME, 0, 'Файлы открыты на планшете', forbid_sleep)
     try:
         bus = Gio.bus_get_sync(Gio.BusType.SESSION)
         bus.call_sync(service, '/org/gnome/SessionManager', service, 'Inhibit',

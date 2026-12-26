@@ -43,8 +43,7 @@ def test_what_cannot_be_added(store, tmp_path):
     (tmp_path / 'empty' / 'notes.txt').write_text('')
     page = tmp_path / 'page.html'
     page.write_text('')
-    assert store.add(tmp_path / 'empty') == ('В папке «empty» нет ни страниц, '
-                                             'ни документов')
+    assert store.add(tmp_path / 'empty') == ('В папке «empty» нечего показать')
     for name in ('.env', '~$Отчёт.docx'):
         (tmp_path / name).write_text('')
         assert 'скрытый или служебный файл' in store.add(tmp_path / name)

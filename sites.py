@@ -98,7 +98,7 @@ class Store:
             if problem := too_much(path):
                 return problem
             if not has_files(path):
-                return f'В папке «{path.name}» нет ни страниц, ни документов'
+                return f'В папке «{path.name}» нечего показать'
         elif not path.is_file():
             return f'Файл «{path.name}» не найден'
         elif is_hidden(path):

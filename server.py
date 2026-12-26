@@ -143,7 +143,7 @@ class Handler(BaseHTTPRequestHandler):
             page = page.replace('{{name}}', html.escape(NAME))
             self.send_text(200, page, 'text/html')
         else:
-            self.send_page(404, 'Такой страницы нет')
+            self.send_page(404, 'Такого файла нет')
 
     def redirect_to_referer(self, url):
         """Страница просит «/css/style.css» и думает, что она одна на сервере.
