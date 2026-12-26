@@ -1,4 +1,9 @@
-# DropPort
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="design/logo/final/logo-dark.svg">
+    <img src="design/logo/final/logo.svg" alt="DropPort" width="320">
+  </picture>
+</h1>
 
 Показать свои HTML-страницы и сайты на планшете или телефоне по домашнему Wi-Fi.
 Кидаете файлы в окно программы, наводите камеру на QR-код и ходите между страницами
@@ -60,3 +65,4 @@ python3 -m venv --system-site-packages .venv
 | `config.py` | название программы и постоянные настройки |
 | `web/window`, `web/tablet` | страница окна и главная на планшете |
 | `web/common` | общие стили, шрифты (лицензия SIL OFL, `web/common/fonts/OFL.txt`) и значок |
+| `design/logo/final` | логотип: значок, с надписью для светлого и тёмного фона, в одном цвете |
