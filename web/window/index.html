@@ -8,39 +8,55 @@
 <body>
 <header>
   <h1 class="logo"><img src="../common/icon.svg" alt=""><span id="name"></span></h1>
-  <button class="icon" id="theme" type="button" title="Светлая или тёмная тема" aria-label="Светлая или тёмная тема"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg></button>
+  <button class="round" id="theme" type="button" title="Светлая или тёмная тема" aria-label="Светлая или тёмная тема"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg></button>
 </header>
 
 <div class="columns">
   <main>
-    <div class="actions">
-      <button class="button button--ink" id="add-files" type="button">Добавить файл</button>
-      <button class="button" id="add-folder" type="button">Добавить папку</button>
+    <div class="tools" id="tools" hidden>
+      <button class="button button--ink" data-add="files" type="button">Добавить файл</button>
+      <button class="button" data-add="folder" type="button">Добавить папку</button>
+      <span class="tools__hint">или перетащите в&nbsp;окно</span>
     </div>
     <div class="notice" id="notice" role="alert" hidden>
-      <p id="notice-text"></p>
+      <div><b id="notice-title"></b><ul id="notice-text"></ul></div>
       <button class="link" id="notice-close" type="button">Понятно</button>
     </div>
-    <ul id="sites"></ul>
-    <p class="drop"><b>Перетащите сюда HTML-файлы или папки с&nbsp;ними</b>
-      <span>Папка станет одной вкладкой, внутри неё&nbsp;— все страницы. Если странице нужны картинки и&nbsp;стили рядом, добавляйте папку, а&nbsp;не&nbsp;файл.</span></p>
+    <div class="find" id="find" hidden>
+      <span id="amount"></span>
+      <label><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input id="query" type="search" placeholder="Найти в списке" aria-label="Найти в списке"></label>
+    </div>
+    <div class="list"><div class="list__in" id="list"></div></div>
+    <div class="drop" id="drop" hidden>
+      <b id="drop-title"></b>
+      <span id="drop-text"></span>
+      <div class="drop__buttons" id="drop-buttons">
+        <button class="button button--ink" data-add="files" type="button">Добавить файл</button>
+        <button class="button" data-add="folder" type="button">Добавить папку</button>
+      </div>
+    </div>
   </main>
 
   <aside>
     <section class="card" id="ready" hidden>
-      <img id="qr" alt="QR-код с адресом">
+      <img class="qr" id="qr" alt="QR-код с адресом">
+      <b>Наведите камеру планшета или телефона</b>
       <p class="address" id="address"></p>
-      <button class="button button--accent" id="copy" type="button">Скопировать</button>
-      <p class="hint">Наведите камеру планшета или телефона. Он должен быть в&nbsp;том&nbsp;же Wi-Fi, что и&nbsp;компьютер. Закроете окно — доступ выключится.</p>
+      <button class="button" id="copy" type="button">Скопировать адрес</button>
+      <p class="hint">Устройство должно быть в&nbsp;том&nbsp;же <span class="nb">Wi-Fi</span>. Закроете окно&nbsp;— доступ выключится.</p>
+    </section>
+    <section class="card card--later" id="later" hidden>
+      <b>Здесь появится QR-код</b>
+      <p class="hint">Добавьте первую страницу, наведите камеру планшета или телефона, и&nbsp;она откроется там.</p>
     </section>
     <section class="card card--problem" id="problem-network" hidden>
-      <h2>Нет домашней сети</h2>
-      <p>Подключите компьютер к&nbsp;Wi-Fi. Код появится сам.</p>
+      <b>Нет домашней сети</b>
+      <p class="hint">Подключите компьютер к&nbsp;<span class="nb">Wi-Fi</span>, и&nbsp;код появится сам. Список никуда не&nbsp;денется.</p>
     </section>
     <section class="card card--problem" id="problem-port" hidden>
-      <h2>Адрес занят</h2>
-      <p>Номер порта <b id="port"></b> сейчас использует другая программа. Закройте её, и&nbsp;код появится сам.</p>
-      <p>Или возьмите другой номер. Адрес изменится, и&nbsp;то, что страницы запомнили на&nbsp;планшете, начнётся заново.</p>
+      <b>Адрес занят</b>
+      <p class="hint">Номер <span id="port"></span> сейчас использует другая программа. Закройте её, и&nbsp;код появится сам.</p>
+      <p class="hint">Или возьмите другой номер. Тогда адрес изменится, а&nbsp;то, что страницы запомнили на&nbsp;планшете, начнётся заново.</p>
       <button class="button" id="change-port" type="button">Взять другой номер</button>
     </section>
   </aside>
@@ -48,14 +64,17 @@
 
 <dialog id="confirm" aria-labelledby="confirm-title">
   <h2 id="confirm-title"></h2>
-  <p>Страница пропадёт с&nbsp;планшета. Сам файл останется на&nbsp;месте.</p>
-  <form method="dialog" class="actions">
+  <p id="confirm-text"></p>
+  <form method="dialog">
     <button class="button" value="no">Оставить</button>
     <button class="button button--ink" value="yes">Убрать</button>
   </form>
 </dialog>
-
 <div class="dropping" aria-hidden="true">Отпустите, чтобы добавить</div>
+
+<template id="i-page"><svg class="i i--page" viewBox="0 0 24 24" role="img" aria-label="Файл"><path d="M6 3.5h8l4.5 4.5v12.5h-12.5zM14 3.5v4.5h4.5"/></svg></template>
+<template id="i-folder"><svg class="i i--folder" viewBox="0 0 24 24" role="img" aria-label="Папка"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></template>
+<template id="i-remove"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></template>
 <script src="window.js"></script>
 </body>
 </html>

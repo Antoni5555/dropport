@@ -1,12 +1,11 @@
-"""Раздача для планшета: главная с вкладками и добавленные страницы.
+"""Раздача для планшета: главная со списком и добавленные страницы.
 
 Только просмотр. Добавить, убрать или изменить что-то отсюда нельзя.
 
 Адреса:
     /                  главная
-    /_/list            список страниц для главной
-    /_/folder/<id>/…   что лежит в добавленной папке
-    /_/common/…        свои стили и шрифты, /_/tablet/… — скрипт главной
+    /_/tree            все добавленные страницы и папки, одним деревом
+    /_/common/…        свои стили и шрифты, /_/tablet/… — скрипты главной
     /s/<id>/…          добавленная страница или папка
 """
 import html
@@ -22,7 +21,6 @@ from urllib.parse import quote, unquote, urlsplit
 
 import system
 from config import FIRST_PORT, NAME, WEB
-from folders import contents
 
 # Из чего состоят страницы. Файлы других типов не отдаём никогда: рядом со страницами
 # могут лежать код, базы, архивы и журналы, а папку видно всему домашнему Wi-Fi.
@@ -113,10 +111,8 @@ class Handler(BaseHTTPRequestHandler):
                 return
         if own_url := re.fullmatch(r'/_/((?:common|tablet)/.+)', url):
             self.send_file(find_file(WEB, own_url[1]))
-        elif url == '/_/list':
-            self.send_list()
-        elif folder_url := re.fullmatch(r'/_/folder/(\w+)/(.*)', url, re.DOTALL):
-            self.send_folder(*folder_url.groups())
+        elif url == '/_/tree':
+            self.send_tree()
         elif self.redirect_to_referer(url):
             pass
         elif url == '/':
@@ -168,21 +164,21 @@ class Handler(BaseHTTPRequestHandler):
             path = find_file(root, relative + 'index.html')
         self.send_file(path)
 
-    def send_list(self):
-        self.send_json([
-            {'id': site.id, 'label': site.label, 'folder': Path(site.path).is_dir()}
-            for site in self.server.store.sites])
-
-    def send_folder(self, site_id, relative):
-        site = self.server.store.find(site_id)
-        folder = find_file(site.path, relative) if site else None
-        if folder and folder.is_dir():
-            self.send_json(contents(folder))
-        else:
-            self.send_page(404, 'Папку перенесли или удалили')
-
-    def send_json(self, data):
-        self.send_text(200, json.dumps(data, ensure_ascii=False), 'application/json')
+    def send_tree(self):
+        """Имена страниц и папок, новые первыми. Полных путей на диске здесь нет."""
+        store = self.server.store
+        sites = [site for site in reversed(store.sites) if not site.problem()]
+        folders = [site.path for site in sites if site.is_folder()]
+        store.reader.read(folders)
+        tree = []
+        for site in sites:
+            item = {'id': site.id, 'label': site.label}
+            if site.path in folders:
+                item['items'] = store.reader.tree(site.path)   # None — ещё читаем
+                if item['items'] == []:
+                    continue                 # страниц в папке больше нет
+            tree.append(item)
+        self.send_text(200, json.dumps(tree, ensure_ascii=False), 'application/json')
 
     def send_page(self, status, message):
         self.send_text(status, (

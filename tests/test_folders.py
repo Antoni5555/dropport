@@ -1,5 +1,6 @@
 """Что попадает в список страниц из папки."""
 import os
+import time
 
 import pytest
 
@@ -18,16 +19,63 @@ def folder(tmp_path):
     return tmp_path
 
 
-def test_only_pages_and_folders_with_pages(folder):
-    assert [item['name'] for item in folders.contents(folder)] == ['page.html', 'site']
-    assert folders.contents(folder / 'images') == []
-
-
-def test_search_stops_at_the_first_page(folder, monkeypatch):
+@pytest.fixture
+def looked(monkeypatch):
+    """Какие папки читали с диска."""
     looked = []
     scandir = os.scandir
     monkeypatch.setattr(folders.os, 'scandir',
                         lambda path: looked.append(path) or scandir(path))
+    return looked
+
+
+def make_old(folder):
+    """Папку меняли давно: только что изменённую читаем каждый раз."""
+    hour_ago = time.time() - 3600
+    for path in (folder, *folder.rglob('*')):
+        os.utime(path, (hour_ago, hour_ago))
+
+
+def tree(reader, folder):
+    reader.read([str(folder)], 5)
+    return reader.tree(str(folder))
+
+
+def test_only_pages_and_folders_with_pages(folder):
+    items = tree(folders.Reader(), folder)
+    deep = {'name': 'b', 'items': [{'name': 'deep.html'}]}
+    assert items == [{'name': 'page.html'},
+                     {'name': 'site', 'items': [{'name': 'a', 'items': [deep]}]}]
+    assert folders.count(items) == 2
+    assert tree(folders.Reader(), folder / 'images') == []
+
+
+def test_only_changed_folders_are_read_again(folder, looked):
+    make_old(folder)
+    looked.clear()
+    reader = folders.Reader()
+    before = tree(reader, folder)
+    # всё, кроме скрытого и служебного: сама папка, site, a, b, images, папка.html
+    assert len(looked) == 6
+    looked.clear()
+    assert tree(reader, folder) == before and looked == []
+    (folder / 'site' / 'a' / 'new.html').write_text('')
+    assert folders.count(tree(reader, folder)) == 3
+    assert looked == [str(folder / 'site' / 'a')]
+
+
+def test_folder_changed_right_now_is_not_trusted(folder, looked):
+    # у некоторых дисков время с точностью до двух секунд: второе изменение
+    # подряд по нему не заметить
+    reader = folders.Reader()
+    tree(reader, folder)
+    changed = folder.stat().st_mtime_ns
+    (folder / 'second.html').write_text('')
+    os.utime(folder, ns=(changed, changed))
+    assert {'name': 'second.html'} in tree(reader, folder)
+
+
+def test_search_stops_at_the_first_page(folder, looked):
     assert folders.has_pages(folder)
     assert looked == [folder]                  # страница наверху, глубже не пошли
     assert not folders.has_pages(folder / 'images')
@@ -40,13 +88,8 @@ def test_links_are_not_followed(folder):
     except OSError:
         pytest.skip('здесь нельзя создать символическую ссылку')
     assert not folders.has_pages(folder / 'images')
+    assert tree(folders.Reader(), folder / 'images') == []
 
 
 def test_missing_folder_is_empty(folder):
-    assert folders.contents(folder / 'gone') == []
-
-
-def test_order_is_natural():
-    names = ['10. Б.html', '2. А.html', 'б.html', 'А.html', '1.html']
-    assert sorted(names, key=folders.natural) == [
-        '1.html', '2. А.html', '10. Б.html', 'А.html', 'б.html']
+    assert tree(folders.Reader(), folder / 'gone') == []

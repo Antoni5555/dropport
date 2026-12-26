@@ -30,7 +30,8 @@ def test_labels(store, tmp_path):
     store.add(site)
     store.add(site / 'index.html')
     store.add(site / 'Глава 1.html')
-    assert [item.label for item in store.sites] == ['my.site', 'my.site', 'Глава 1']
+    folder = f'my.site — {tmp_path.name}'        # одинаковые подписи различаем папкой
+    assert [item.label for item in store.sites] == ['my.site', folder, 'Глава 1']
     store.rename(store.sites[0].id, '   ')       # пустая подпись не нужна
     assert store.sites[0].label == 'my.site'
 
@@ -53,7 +54,7 @@ def test_remove_keeps_the_file(store, tmp_path):
     page = tmp_path / 'page.html'
     page.write_text('text')
     store.add(page)
-    store.remove(store.sites[0].id)
+    store.remove([store.sites[0].id])
     assert Store(store.file).sites == []
     assert page.read_text() == 'text'
 
@@ -68,7 +69,12 @@ def test_problem_is_reported(store, tmp_path):
     index.unlink()
     assert store.sites[0].problem() == ''      # без страниц, но папка на месте
     site.rmdir()
-    assert 'удалили' in store.sites[0].problem()
+    assert store.sites[0].problem() == 'Папку перенесли или удалили'
+    page = tmp_path / 'page.html'
+    page.write_text('')
+    store.add(page)
+    page.unlink()
+    assert store.sites[1].problem() == 'Файл перенесли или удалили'
 
 
 def test_folder_without_index(store, tmp_path):

@@ -1,40 +1,124 @@
+/* Страница для планшета и телефона. Два состояния: список и страница */
+:root { --bar: 48px; --hit: 44px; --lime-ink: #0e0e0e; }
 html, body { height: 100%; }
-body { display: flex; flex-direction: column; overflow: hidden; }
+body { display: flex; flex-direction: column; height: 100dvh; overflow: hidden; -webkit-tap-highlight-color: transparent; }
+button { font: inherit; color: inherit; cursor: pointer; }
+.i { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.i--page { color: var(--muted); stroke-width: 1.7; }
+.i--folder { fill: currentColor; stroke-width: 1.5; }
+.i--more { width: 16px; height: 16px; color: var(--muted); }
 
-.bar { display: flex; flex: none; gap: 8px; align-items: center; padding: 10px 14px; border-bottom: 1px solid var(--border); }
-.full .bar { display: none; }   /* «На весь экран», полоску возвращает кнопка «Назад» */
-.name { flex: 1; padding-left: 6px; font: 600 16px/1.2 Unbounded, Manrope, sans-serif; letter-spacing: -.02em; }
-.back, .tabs a { font: 600 15px/1.2 Manrope, system-ui, sans-serif; color: var(--text); text-decoration: none; white-space: nowrap; }
-.back { display: flex; gap: 6px; align-items: center; flex: none; height: 44px; padding: 0 18px; border: 1px solid var(--border); border-radius: 99px; background: var(--surface); }
-.back:hover { border-color: var(--text); }
-
-.tabs { display: flex; gap: 2px; min-width: 0; margin-right: auto; padding: 3px; border: 1px solid var(--border); border-radius: 99px; background: var(--surface); overflow-x: auto; scrollbar-width: none; }
-.tabs::-webkit-scrollbar { display: none; }
-.tabs a { display: flex; gap: 7px; align-items: center; flex: none; height: 36px; padding: 0 16px; border-radius: 99px; }
-.tabs a:hover { background: var(--surface-2); }
-.tabs a:focus-visible { outline-offset: -4px; }
-.tabs a[aria-current=page] { background: var(--ink); color: var(--on-ink); }
-.tabs a[aria-current=page]:focus-visible { outline-color: light-dark(#dcf25c, #4d5c00); }
+/* Шапка: одна высота на всех экранах, без прокрутки. Логотип всегда первый слева */
+.bar { position: relative; z-index: 3; display: flex; flex: none; align-items: center; height: var(--bar); padding: 0 8px; border-bottom: 1px solid var(--border); background: var(--bg); }
+.mark, .here, .tool { display: flex; flex: none; align-items: center; height: var(--hit); border: 0; border-radius: 12px; background: none; color: var(--text); text-decoration: none; }
+.mark { gap: 9px; min-width: var(--hit); padding: 0 8px; font: 600 16px/1 Unbounded, Manrope, sans-serif; letter-spacing: -.02em; }
+.mark img { width: 28px; height: 28px; }
+.on-page .mark span { display: none; }
+.here { flex: 0 1 auto; gap: 10px; min-width: 0; padding: 0 12px 0 10px; text-align: left; }
+.here__text { display: grid; min-width: 0; }
+.here b, .here small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.here b { font-size: 15px; font-weight: 600; line-height: 1.25; }
+.here small { color: var(--muted); font-size: 12px; line-height: 1.25; }
+.here small:empty { display: none; }
+/* длинный путь теряет начало: важнее ближняя папка */
+.way { direction: rtl; text-align: left; }
+.here .i--close, .opened .here .i--menu { display: none; }
+.opened .here .i--close { display: block; }
+.here[disabled] { cursor: default; opacity: 1; }
+.here[disabled] .i { display: none; }
+.gap { flex: 1; }
+.steps { display: flex; flex: none; align-items: center; }
+.tool { justify-content: center; min-width: var(--hit); padding: 0; }
+.tool--text { gap: 8px; padding: 0 14px 0 10px; font-size: 15px; font-weight: 600; }
+.tool:not([href]):is(a) { color: var(--border); pointer-events: none; }
+.count { min-width: 62px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; text-align: center; white-space: nowrap; }
+.on-page #theme { display: none; }
 
 main { position: relative; flex: 1; min-height: 0; }
-.home { height: 100%; padding: 40px 24px 64px; overflow-y: auto; }
-.home > * { max-width: 1100px; margin-inline: auto; }
-.home h1 { font-size: clamp(28px, 4.2vw, 40px); }
-.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 12px; margin-top: 28px; }
-.card { display: flex; gap: 16px; align-items: center; justify-content: space-between; min-height: 92px; padding: 20px 24px; border: 1px solid var(--border); border-radius: 28px; background: var(--surface); color: inherit; text-decoration: none; }
-.card:hover { border-color: var(--text); }
-.card b { display: flex; gap: 10px; align-items: center; min-width: 0; font-size: 20px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
-.card i { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 50%; background: var(--accent); color: #0e0e0e; font: 600 20px/1 Manrope, sans-serif; }
-.note { margin-top: 20px; color: var(--muted); }
-.folder { flex: none; width: 1.15em; height: 1.15em; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
-
-/* Страницы лежат стопкой, видна одна. Скрытые не выключаем (display: none):
-   иначе браузер может забыть, где остановилось чтение */
 iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; visibility: hidden; }
 iframe.open { visibility: visible; }
 
-@media (max-width: 620px) {
-  .back { justify-content: center; width: 44px; padding: 0; }
-  .back__text { display: none; }
-  .home { padding: 28px 16px 48px; }
+/* Список: главная, папка и поиск выглядят одинаково */
+.screen { height: 100%; overflow-y: auto; overscroll-behavior: contain; }
+.screen__in { max-width: 1080px; margin: 0 auto; padding: 32px 24px 88px; }
+.crumbs { display: flex; flex-wrap: wrap; align-items: center; margin: -14px 0 2px -8px; color: var(--muted); font-size: 15px; }
+.crumbs a, .crumbs button { display: flex; align-items: center; max-width: 260px; min-width: var(--hit); height: var(--hit); padding: 0 8px; border: 0; border-radius: 10px; background: none; color: var(--text); text-decoration: none; }
+.crumbs button { justify-content: center; }
+.crumbs a span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.head { display: flex; flex-wrap: wrap; gap: 16px 24px; align-items: center; justify-content: space-between; }
+.head h1 { flex: 1 1 340px; min-width: 0; font-size: clamp(24px, 3.4vw, 34px); overflow-wrap: anywhere; }
+.search { position: relative; flex: 0 1 380px; }
+.search > .i { position: absolute; top: 14px; left: 16px; color: var(--muted); pointer-events: none; }
+.search .tool { position: absolute; top: 2px; right: 4px; border-radius: 50%; }
+.search input::-webkit-search-cancel-button { display: none; }
+.search input { width: 100%; height: 48px; padding: 0 50px 0 46px; border: 1px solid var(--border); border-radius: 99px; background: var(--surface); color: var(--text); font: 400 17px/1 Manrope, system-ui, sans-serif; -webkit-appearance: none; appearance: none; }
+.search input::placeholder { color: var(--muted); }
+.group { margin-top: 28px; }
+.group h2 { margin: 0 0 10px; color: var(--muted); font: 600 14px/1.3 Manrope, system-ui, sans-serif; letter-spacing: 0; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+
+/* Строка списка: одна и та же на главной, в папке, в поиске и в панели */
+.item { display: flex; min-width: 0; min-height: 64px; border: 1px solid var(--border); border-radius: 20px; background: var(--surface); }
+.item__go, .item__in { display: flex; align-items: center; border: 0; background: none; color: inherit; text-align: left; text-decoration: none; cursor: pointer; }
+.item__go { flex: 1; gap: 12px; min-width: 0; padding: 10px 16px; border-radius: 19px; }
+.item__text { flex: 1; min-width: 0; }
+.item b { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; font-size: 16px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.item small { display: block; overflow: hidden; margin-top: 1px; color: var(--muted); font-size: 14px; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
+/* кнопка-таблетка 32px, но нажимается 44px */
+.item__in { position: relative; flex: none; align-self: center; gap: 2px; height: 32px; margin-right: 12px; padding: 0 8px 0 12px; border-radius: 99px; background: var(--surface-2); color: var(--text); font-size: 14px; white-space: nowrap; }
+.item__in::after { position: absolute; inset: -6px -8px; content: ''; }
+@media (hover: hover) {
+  .mark:hover, .here:not([disabled]):hover, .tool:hover, .crumbs a:hover, .crumbs button:hover { background: var(--surface-2); }
+  .tiles .item:has(.item__go:hover) { border-color: var(--text); }
+  .near .item__go:hover, .rail button:hover { background: var(--surface-2); }
+  .item__in:hover { background: var(--border); }
 }
+.note { max-width: 560px; margin-top: 28px; }
+.note p { margin: 0 0 16px; color: var(--muted); }
+.note b { display: block; margin-bottom: 6px; font-size: 20px; line-height: 1.3; }
+.pill { display: inline-grid; place-items: center; min-height: var(--hit); padding: 0 20px; border: 1px solid var(--border); border-radius: 99px; background: var(--surface); color: inherit; font-size: 15px; font-weight: 600; text-decoration: none; }
+
+/* Панель «Что рядом»: выезжает под шапкой, страница под ней не сдвигается */
+.shade { position: fixed; z-index: 1; inset: var(--bar) 0 0; background: #0007; opacity: 0; visibility: hidden; transition: opacity .18s, visibility .18s; }
+.panel { position: fixed; z-index: 2; top: var(--bar); bottom: 0; left: 0; display: flex; flex-direction: column; width: min(380px, 100vw - 48px); border-right: 1px solid var(--border); background: var(--surface); visibility: hidden; transform: translateX(-100%); transition: transform .18s ease-out, visibility .18s; }
+.opened .shade { opacity: 1; visibility: visible; }
+.opened .panel { visibility: visible; transform: none; transition: transform .18s ease-out; }   /* видна сразу, иначе в неё не попадёт фокус */
+.rail { flex: none; max-height: 45%; margin: 0; padding: 6px 8px; overflow-y: auto; border-bottom: 1px solid var(--border); list-style: none; }
+.rail li { position: relative; }
+.rail button { display: flex; gap: 12px; align-items: center; width: 100%; min-height: var(--hit); padding: 4px 12px 4px 10px; border: 0; border-radius: 12px; background: none; color: var(--muted); font-size: 15px; line-height: 1.25; text-align: left; overflow-wrap: anywhere; }
+.rail button::before { position: relative; z-index: 1; box-sizing: border-box; flex: none; width: 14px; height: 14px; margin: 0 4px; border: 2px solid var(--muted); border-radius: 50%; background: var(--surface); content: ''; }
+.rail li + li::before { position: absolute; top: -50%; left: 20px; width: 2px; height: 100%; background: var(--border); content: ''; }
+.rail [aria-current] { color: var(--text); font-weight: 600; }
+.rail [aria-current]::before { border-color: var(--text); background: var(--accent); }
+.near { flex: 1; min-height: 0; padding: 8px; overflow-y: auto; overscroll-behavior: contain; }
+.near .group { margin: 0 0 8px; }
+.near h2 { margin: 6px 12px 4px; font-size: 13px; }
+.near .tiles { display: block; }
+.near .item { min-height: 46px; border: 0; border-radius: 12px; background: none; }
+.near .item__go { padding: 6px 12px; border-radius: 12px; }
+.near .item b { font-weight: 400; }
+.near .item__in { margin-right: 8px; }
+.item--here { background: var(--accent) !important; color: var(--lime-ink); }
+.item--here b { font-weight: 600 !important; }
+.item--here .i, .item--here small, .item--here .item__in { color: inherit; }
+.item--here .item__in { background: #0000001a; }
+.item--here .item__go:hover { background: none !important; }
+.item--way .item__text::after { display: block; color: var(--muted); font-size: 13px; content: 'вы внутри'; }
+.panel__foot { display: flex; flex: none; align-items: center; justify-content: space-between; padding: 6px 8px; border-top: 1px solid var(--border); }
+
+/* На весь экран: шапки нет, выход — кнопка в углу. Подпись видна первые секунды */
+.leave { position: fixed; z-index: 4; bottom: 16px; left: 16px; display: none; gap: 8px; align-items: center; min-width: var(--hit); height: var(--hit); padding: 0 12px; border: 1px solid #fff4; border-radius: 99px; background: #0e0e0ecc; color: #fff; font-size: 15px; font-weight: 600; transition: opacity .3s; }
+.full .bar, .full .panel, .full .shade { display: none; }
+.full .leave { display: flex; }
+.leave.quiet { opacity: .55; }
+.leave.quiet span { display: none; }
+.leave:is(:hover, :focus-visible) { opacity: 1; }
+
+@media (max-width: 699px) {
+  .tool--wide, .count { display: none; }
+  .screen__in { padding: 24px 16px 88px; }
+  .search { flex: 1 1 100%; }
+  .tiles { gap: 8px; }
+}
+@media (min-width: 700px) { #panel-full { display: none; } .panel__foot { justify-content: flex-end; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

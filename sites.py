@@ -6,21 +6,26 @@ import uuid
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from folders import PAGES, has_pages
+from folders import PAGES, Reader, has_pages
 
 
 @dataclass
 class Site:
     id: str       # часть адреса: /s/<id>/
     path: str     # HTML-файл или папка со страницами
-    label: str    # подпись на вкладке
+    label: str    # подпись в списке
 
     def problem(self):
         """Что не так с файлом. Пустая строка — всё в порядке."""
         # окно спрашивает каждые 3 секунды, поэтому внутрь папки не заглядываем
-        if not Path(self.path).exists():
-            return 'Файл или папку перенесли или удалили'
-        return ''
+        if Path(self.path).exists():
+            return ''
+        return f'{"Папку" if self.is_folder() else "Файл"} перенесли или удалили'
+
+    def is_folder(self):
+        path = Path(self.path)
+        # пропавшую узнаём по имени: из файлов здесь бывают только HTML
+        return path.is_dir() or not path.exists() and path.suffix.lower() not in PAGES
 
 
 def too_much(path):
@@ -42,7 +47,8 @@ class Store:
         self.lock = threading.Lock()   # окно и планшеты обращаются одновременно
         self.port = None               # выбирается при первом запуске
         self.theme = ''                # '' — как в системе, иначе light или dark
-        self.sites = []
+        self.sites = []                # новые в конце, показываем их первыми
+        self.reader = Reader()
         self._load()
 
     def _load(self):
@@ -84,18 +90,19 @@ class Store:
             return f'Файл «{path.name}» не найден'
         elif path.suffix.lower() not in PAGES:
             return f'«{path.name}» — не HTML-файл'
-        if path.is_dir():
-            label = path.name
-        elif path.stem == 'index':
-            label = path.parent.name   # «index» ни о чём не говорит
-        else:
-            label = path.stem
+        # «index» ни о чём не говорит, берём имя папки
+        named = path.parent if path.stem.lower() == 'index' else path
+        label = named.name if named.is_dir() else named.stem
         with self.lock:
             if any(site.path == str(path) for site in self.sites):
                 return f'«{path.name}» уже в списке'
+            if any(site.label == label for site in self.sites):
+                label = f'{label} — {named.parent.name}'
             site = Site(uuid.uuid4().hex[:8], str(path), label or str(path))
             self.sites.append(site)
             self._save()
+        if path.is_dir():
+            self.reader.read([site.path], .2)   # маленькая успеет, большая потом
         return ''
 
     def rename(self, site_id, label):
@@ -106,10 +113,10 @@ class Store:
                 site.label = label
                 self._save()
 
-    def remove(self, site_id):
-        """Убрать из списка. Сам файл остаётся на месте."""
+    def remove(self, site_ids):
+        """Убрать из списка. Сами файлы остаются на месте."""
         with self.lock:
-            self.sites = [site for site in self.sites if site.id != site_id]
+            self.sites = [site for site in self.sites if site.id not in site_ids]
             self._save()
 
     def find(self, site_id):

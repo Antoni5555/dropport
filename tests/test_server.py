@@ -67,10 +67,17 @@ def add(store, path):
 
 def test_home_page_and_list(get, store, folder):
     add(store, folder)
+    add(store, folder / 'docs' / 'index.html')
     assert NAME in get('/').body.decode()
-    [site] = json.loads(get('/_/list').body)
-    # пути на диске планшет не видит
-    assert site == {'id': store.sites[0].id, 'label': 'site', 'folder': True}
+    tree = get('/_/tree').body.decode()
+    page, site = json.loads(tree)              # новые первыми
+    assert page == {'id': store.sites[1].id, 'label': 'docs'}
+    assert site == {'id': store.sites[0].id, 'label': 'site', 'items': [
+        {'name': 'index.html'},
+        {'name': 'docs', 'items': [{'name': 'index.html'}]}]}
+    # ни путей на диске, ни скрытого, ни того, что не страница
+    for extra in (str(folder.parent), '.git', '.env', 'video', 'css', 'empty'):
+        assert extra not in tree
 
 
 def test_folder_opens_with_its_files(get, store, folder):
@@ -142,33 +149,40 @@ def test_types_of_files(get, store, folder, name, kind):
     assert (answer.status, answer.headers['Content-Type']) == (200, kind)
 
 
-def test_folder_level_by_level(get, store, folder):
-    (folder / 'docs' / 'deep').mkdir()
-    (folder / 'docs' / 'deep' / 'a.html').write_text('')
-    (folder / 'Глава 10.html').write_text('')
-    (folder / 'Глава 2.htm').write_text('')
-    base = add(store, folder).replace('/s/', '/_/folder/')
-    level = json.loads(get(f'{base}/').body)
-    assert [(item['label'], item['folder']) for item in level] == [
-        ('index', False), ('Глава 2', False), ('Глава 10', False), ('docs', True)]
-    level = json.loads(get(f'{base}/docs/').body)
-    assert [item['name'] for item in level] == ['index.html', 'deep']
-    (folder / 'docs' / 'new.html').write_text('')     # заново добавлять папку не надо
-    assert 'new.html' in get(f'{base}/docs/').body.decode()
+def test_tree_follows_the_disk(get, store, folder):
+    add(store, folder)
+    add(store, folder / 'docs' / 'index.html')
+
+    def names():
+        items = []
+        for site in json.loads(get('/_/tree').body):
+            items += site.get('items', [{'name': site['label']}])
+        return [item['name'] for item in items]
+
+    assert names() == ['docs', 'index.html', 'docs']
+    (folder / 'new.html').write_text('')       # заново добавлять папку не надо
+    assert names() == ['docs', 'index.html', 'new.html', 'docs']
+    (folder / 'new.html').rename(folder / 'other.html')
+    assert names() == ['docs', 'index.html', 'other.html', 'docs']
+    (folder / 'docs' / 'index.html').unlink()  # пропал и файл, и папка без страниц
+    assert names() == ['index.html', 'other.html']
+    for page in folder.glob('*.html'):
+        page.unlink()
+    assert names() == []
 
 
-@pytest.mark.parametrize('url', [
-    '/no/', '/../', '/%2e%2e/', '/.git/', '/index.html', '//etc/',
-])
-def test_folder_outside_is_not_listed(get, store, folder, url):
-    base = add(store, folder).replace('/s/', '/_/folder/')
-    assert get(base + url).status == 404
-    assert get('/_/folder/nope/').status == 404
-
-
-def test_single_file_is_not_a_folder(get, store, folder):
-    base = add(store, folder / 'index.html').replace('/s/', '/_/folder/')
-    assert get(f'{base}/').status == 404
+def test_big_folder_does_not_hold_the_answer(get, store, folder, monkeypatch):
+    base = add(store, folder)
+    add(store, folder / 'docs' / 'index.html')
+    ready = threading.Event()
+    pages = [{'name': 'a.html'}]
+    monkeypatch.setattr(store.reader, 'trees', {})
+    monkeypatch.setattr(store.reader, '_items', lambda _: ready.wait(5) and pages)
+    page, site = json.loads(get('/_/tree').body)
+    assert page['label'] == 'docs' and site['items'] is None   # ещё читаем
+    assert get(f'{base}/').status == 200               # а страницы уже открываются
+    ready.set()
+    assert json.loads(get('/_/tree').body)[1]['items'] == pages
 
 
 @pytest.mark.skipif(not system.WINDOWS, reason='такая отметка есть только на Windows')
@@ -267,7 +281,7 @@ def test_missing_and_removed(get, store, folder):
     folder.rename(folder.parent / 'moved')
     answer = get(f'{base}/')
     assert answer.status == 404 and 'перенесли' in answer.body.decode()
-    store.remove(store.sites[0].id)
+    store.remove([store.sites[0].id])
     assert get(f'{base}/').status == 404
 
 

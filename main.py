@@ -9,8 +9,13 @@ from webview.dom import DOMEventHandler
 
 import system
 from config import NAME, WEB
+from folders import count
 from server import Sharing
 from sites import Store
+
+
+UNKNOWN_PLACE = ('Не получилось узнать, где лежит то, что вы перетащили. '
+                 'Добавьте это кнопкой.')
 
 
 class WindowApi:
@@ -33,11 +38,15 @@ class WindowApi:
             'qr': segno.make(url).svg_data_uri(border=3) if url else '',
             'port': self._store.port,
             'problem': self._sharing.problem,
-            'sites': [
-                {'id': site.id, 'label': site.label, 'path': site.path,
-                 'problem': site.problem()}
-                for site in self._store.sites
-            ],
+            'sites': [self._row(site) for site in reversed(self._store.sites)],
+        }
+
+    def _row(self, site):
+        tree = self._store.reader.tree(site.path)
+        return {
+            'id': site.id, 'label': site.label, 'path': site.path,
+            'folder': site.is_folder(), 'problem': site.problem(),
+            'pages': None if tree is None else count(tree),
         }
 
     def add_files(self):
@@ -51,8 +60,8 @@ class WindowApi:
     def rename(self, site_id, label):
         self._store.rename(site_id, label)
 
-    def remove(self, site_id):
-        self._store.remove(site_id)
+    def remove(self, site_ids):
+        self._store.remove(site_ids)
 
     def set_theme(self, theme):
         self._store.set(theme=theme)
@@ -61,18 +70,16 @@ class WindowApi:
         self._sharing.change_port()
 
     def _add(self, paths):
-        """Добавить всё, что получится. Вернуть, что не получилось, для показа."""
-        problems = [self._store.add(path) for path in paths or ()]
-        return '\n'.join(filter(None, problems))
+        """Добавить всё, что получится. Вернуть, сколько добавлено и что помешало."""
+        # новые встают наверх, поэтому идём с конца: порядок пачки сохранится
+        answers = [self._store.add(path) if path else UNKNOWN_PLACE
+                   for path in reversed(paths or ())]
+        problems = [answer for answer in reversed(answers) if answer]
+        return {'added': len(answers) - len(problems), 'problems': problems}
 
     def _on_drop(self, event):
-        paths = self._drops.take(event)
-        problems = self._add(filter(None, paths))
-        if not paths or None in paths:
-            problems += ('\nНе получилось узнать, где лежит то, что вы перетащили. '
-                         'Добавьте это кнопкой.')
-        problems = problems.strip()
-        self._window.evaluate_js(f'act({json.dumps(problems)})')
+        result = self._add(self._drops.take(event) or [None])
+        self._window.evaluate_js(f'act({json.dumps(result)})')
 
     def _on_loaded(self):
         self._drops.watch(self._window)
@@ -95,6 +102,8 @@ def main():
         system.offer_webview2()
         return
     system.set_window_class()
+    # папки читаем заранее, чтобы планшет получил список сразу
+    store.reader.read([site.path for site in store.sites if site.is_folder()], 0)
     awake = system.keep_awake()    # noqa: F841 — держим, пока окно открыто
     api._window = webview.create_window(
         NAME, (WEB / 'window' / 'index.html').as_uri(), js_api=api,

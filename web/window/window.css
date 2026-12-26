@@ -1,49 +1,85 @@
+/* Окно на компьютере: слева список, справа код. Прокручивается только список */
 html, body { height: 100%; }
-body { display: flex; flex-direction: column; font-size: 16px; }
-header { display: flex; align-items: center; justify-content: space-between; padding: 20px 24px; }
-h1 { font-size: 24px; }
-h2 { font-size: 18px; }
+body { display: flex; flex-direction: column; overflow: hidden; font-size: 15px; }
+header { display: flex; flex: none; align-items: center; justify-content: space-between; height: 64px; padding: 0 16px 0 24px; }
+h1 { font-size: 20px; }
+.i { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.i--page { color: var(--muted); stroke-width: 1.7; }
+.i--folder { fill: currentColor; stroke-width: 1.5; }
+.columns { display: grid; flex: 1; grid-template-columns: minmax(0, 1fr) 272px; gap: 20px; min-height: 0; padding: 0 24px 24px; }
+main { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
 
-.columns { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; flex: 1; min-height: 0; padding: 0 24px 24px; }
-main { display: flex; flex-direction: column; min-height: 0; }
-.actions { display: flex; gap: 8px; }
-
-.button { min-height: 44px; padding: 0 20px; border: 1px solid var(--border); border-radius: 99px; background: var(--surface); color: var(--text); font: 600 15px/1.2 Manrope, system-ui, sans-serif; cursor: pointer; }
+.button, .round { border: 1px solid var(--border); border-radius: 99px; background: var(--surface); color: var(--text); font: 600 15px/1.2 Manrope, system-ui, sans-serif; cursor: pointer; }
+.button { min-height: 44px; padding: 0 20px; }
 .button:hover { border-color: var(--text); }
 .button--ink { border-color: var(--ink); background: var(--ink); color: var(--on-ink); }
-.button--accent { border-color: var(--accent); background: var(--accent); color: #0e0e0e; }
-.link { padding: 8px 0; border: 0; background: none; color: inherit; font: 600 15px/1.2 Manrope, system-ui, sans-serif; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+.round { display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border-color: transparent; background: none; }
+.round:hover { background: var(--surface-2); }
+.link { flex: none; min-height: 44px; padding: 0 4px; border: 0; background: none; color: inherit; font: 600 14px/1.2 Manrope, system-ui, sans-serif; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
 
-.notice { display: flex; gap: 16px; align-items: center; justify-content: space-between; margin-top: 12px; padding: 10px 20px; border: 1px solid var(--error); border-radius: 20px; }
-.notice p { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+.tools { display: flex; flex: none; flex-wrap: wrap; gap: 8px; align-items: center; }
+.tools__hint { margin-left: 6px; color: var(--muted); font-size: 14px; }
+.find { display: flex; flex: none; gap: 16px; align-items: center; justify-content: space-between; color: var(--muted); font-size: 14px; }
+.find label { position: relative; flex: 0 1 280px; }
+.find .i { position: absolute; top: 12px; left: 14px; }
+.find input { width: 100%; height: 44px; padding: 0 14px 0 42px; border: 1px solid var(--border); border-radius: 99px; background: var(--surface); color: var(--text); font: 400 15px/1 Manrope, system-ui, sans-serif; }
+.notice { display: flex; flex: none; gap: 16px; align-items: flex-start; justify-content: space-between; max-height: 40%; padding: 8px 12px 8px 18px; border: 1px solid var(--error); border-radius: 20px; overflow-y: auto; }
+.notice b { display: block; padding-top: 10px; }
+.notice ul { margin: 4px 0 8px; padding: 0; list-style: none; }
+.notice li { color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
 
-#sites { min-height: 92px; margin: 16px 0 0; padding: 0; list-style: none; overflow-y: auto; }
-#sites:empty { display: none; }
-.site { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 16px; align-items: center; margin-bottom: 8px; padding: 12px 20px 14px 12px; border: 1px solid var(--border); border-radius: 24px; background: var(--surface); }
-.site input { width: 100%; padding: 4px 8px; border: 1px solid transparent; border-radius: 10px; background: none; color: var(--text); font: 600 17px/1.3 Manrope, system-ui, sans-serif; }
-.site input:hover { border-color: var(--border); }
-.site .link { grid-row: 1 / span 3; grid-column: 2; }
-.site .path { padding: 0 9px; overflow: hidden; color: var(--muted); font: 400 13px/1.5 'JetBrains Mono', monospace; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }   /* rtl: длинный путь теряет начало, а не имя файла */
-.site .problem { padding: 4px 9px 0; color: var(--error); font-size: 14px; }
+.list { display: flex; flex: 0 1 auto; min-height: 0; border: 1px solid var(--border); border-radius: 24px; background: var(--surface); overflow: hidden; }
+.list:has(.list__in:empty) { display: none; }
+.list__in { flex: 1; min-width: 0; overflow-y: auto; scrollbar-width: thin; }
+.list h2 { display: flex; align-items: center; justify-content: space-between; padding: 0 16px; color: var(--error); font: 600 14px/1.3 Manrope, system-ui, sans-serif; letter-spacing: 0; }
+.list ul { margin: 0; padding: 0; list-style: none; }
+.site { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto 44px; gap: 0 12px; align-items: center; min-height: 60px; padding: 6px 6px 6px 16px; border-top: 1px solid var(--border); }
+.list__in > ul:first-child > .site:first-child { border-top: 0; }
+.site input { width: calc(100% + 8px); margin-left: -8px; padding: 3px 7px; border: 1px solid transparent; border-radius: 8px; background: none; color: var(--text); font: 600 15px/1.3 Manrope, system-ui, sans-serif; text-overflow: ellipsis; cursor: text; }
+.site:hover input { border-color: var(--border); }
+.site input:focus { border-color: var(--text); background: var(--bg); }
+.path { overflow: hidden; color: var(--muted); font: 400 12px/1.4 'JetBrains Mono', monospace; text-align: left; text-overflow: ellipsis; white-space: nowrap; direction: rtl; }
+.amount { color: var(--muted); font-size: 14px; white-space: nowrap; }
+.site .round { color: var(--muted); }
+.site .round:hover { color: var(--text); }
+.lost .path { color: var(--error); font-family: Manrope, system-ui, sans-serif; font-size: 14px; direction: ltr; }
+.fresh { animation: fresh 2.5s; }
+@keyframes fresh { from { background: var(--accent); color: #0e0e0e; } }
+.nothing { padding: 20px; color: var(--muted); }
 
-.drop { display: flex; flex: 1 0 auto; flex-direction: column; gap: 6px; align-items: center; justify-content: center; margin: 8px 0 0; padding: 16px 24px; border: 2px dashed var(--border); border-radius: 28px; text-align: center; }
-#sites:empty + .drop { margin-top: 16px; }
-.drop span { max-width: 420px; color: var(--muted); font-size: 14px; }
+.drop { display: flex; flex: 1 0 84px; flex-direction: column; gap: 6px; align-items: center; justify-content: center; padding: 16px 24px; border: 2px dashed var(--border); border-radius: 24px; text-align: center; }
+.drop b { font-size: 16px; }
+.drop span { max-width: 440px; color: var(--muted); font-size: 14px; }
+.drop__buttons { display: flex; gap: 8px; margin-top: 18px; }
+.drop--first b { font: 600 22px/1.3 Unbounded, Manrope, sans-serif; letter-spacing: -.02em; }
+.drop--first span { font-size: 15px; }
 
-.card { padding: 20px; border: 1px solid var(--border); border-radius: 28px; background: var(--surface); text-align: center; }
-.card p { margin: 12px 0 0; }
-.card .button { width: 100%; margin-top: 12px; }
-.card--problem { border-color: var(--error); text-align: left; }
+aside { min-height: 0; overflow-y: auto; }
+.card { padding: 16px; border: 1px solid var(--border); border-radius: 24px; background: var(--surface); }
+.card b { display: block; font-size: 16px; line-height: 1.35; }
 /* код всегда на белом: на тёмном фоне камера его не прочитает */
-#qr { display: block; width: 100%; border-radius: 16px; background: #fff; }
-.address { font: 400 15px/1.4 'JetBrains Mono', monospace; overflow-wrap: anywhere; user-select: text; }
-.hint { color: var(--muted); font-size: 14px; }
+.qr { display: block; width: 100%; margin-bottom: 12px; border-radius: 12px; background: #fff; }
+.address { margin: 6px 0 12px; font: 400 14px/1.4 'JetBrains Mono', monospace; overflow-wrap: anywhere; user-select: text; }
+.card .button { width: 100%; }
+.nb { white-space: nowrap; }
+.hint { margin: 12px 0 0; color: var(--muted); font-size: 14px; line-height: 1.45; }
+.card .hint + .button { margin-top: 14px; }
+.card b + .hint { margin-top: 6px; }
+.card--later { border-style: dashed; background: none; }
+.card--problem { border-color: var(--error); }
 
-dialog { width: min(420px, 90vw); padding: 28px; border: 1px solid var(--border); border-radius: 28px; background: var(--surface); color: var(--text); }
+dialog { width: min(420px, 90vw); padding: 24px; border: 1px solid var(--border); border-radius: 24px; background: var(--surface); color: var(--text); }
 dialog::backdrop { background: #0009; }
-dialog h2 { overflow-wrap: anywhere; }
+dialog h2 { font-size: 18px; overflow-wrap: anywhere; }
 dialog p { margin: 10px 0 20px; color: var(--muted); }
-dialog .actions { justify-content: flex-end; }
-
-.dropping { position: fixed; inset: 12px; display: none; place-items: center; border-radius: 28px; background: var(--accent); color: #0e0e0e; font: 600 24px/1.2 Unbounded, Manrope, sans-serif; pointer-events: none; }
+dialog form { display: flex; gap: 8px; justify-content: flex-end; }
+.dropping { position: fixed; inset: 12px; display: none; place-items: center; border-radius: 24px; background: var(--accent); color: #0e0e0e; font: 600 24px/1.2 Unbounded, Manrope, sans-serif; pointer-events: none; }
 .over .dropping { display: grid; }
+
+@media (max-width: 860px) {
+  .columns { grid-template-columns: minmax(0, 1fr) 224px; gap: 16px; padding: 0 16px 16px; }
+  header { padding: 0 8px 0 16px; }
+  .tools__hint { display: none; }
+  .card { padding: 14px; }
+  .drop--first b { font-size: 19px; }
+}
