@@ -7,6 +7,11 @@ __pycache__/
 .pytest_cache/
 .coverage
 
+# Сборка программы
+build/
+dist/
+build-log.txt
+
 # Секреты
 .env
 
