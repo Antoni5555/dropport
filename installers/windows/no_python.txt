@@ -6,7 +6,7 @@
    https://www.python.org/downloads/release/python-31317/
 2. Внизу, в таблице Files, скачайте «Windows installer (64-bit)» и запустите его.
 3. Нажмите «Install Now» и дождитесь конца.
-4. Запустите build_windows.bat ещё раз.
+4. Запустите build.bat ещё раз.
 
 Если уже стоит Python другой версии, удалять его не нужно:
 версии живут рядом и не мешают друг другу.

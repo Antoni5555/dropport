@@ -1,3 +1,11 @@
 pywebview==6.2.1
-pythonnet==3.0.5; sys_platform == "win32"
 segno==1.6.6
+pythonnet==3.0.5; sys_platform == "win32"
+# Их тянут за собой библиотеки выше. Версии закреплены, чтобы в установщики
+# попадало только то, что проверено
+bottle==0.13.5
+proxy_tools==0.1.0
+typing_extensions==4.16.0
+clr_loader==0.2.10; sys_platform == "win32"
+cffi==2.1.1; sys_platform == "win32"
+pycparser==3.12; sys_platform == "win32"

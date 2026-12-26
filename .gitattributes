@@ -1,5 +1,5 @@
 # Командная строка Windows правильно читает только такие концы строк
 *.bat text eol=crlf
-windows/no_python.txt text eol=crlf
+installers/windows/no_python.txt text eol=crlf
 *.ico binary
 *.woff2 binary

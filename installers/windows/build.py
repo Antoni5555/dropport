@@ -1,7 +1,8 @@
-"""Сборка программы в один файл. На Windows запускается из build_windows.bat.
+"""Сборка dist/DropPort-Setup.exe. На Windows запускается из build.bat.
 
-Всё временное лежит в папке build, готовая программа — в папке dist.
-Всё, что печатается на экран, попадает и в журнал build-log.txt.
+Сначала PyInstaller собирает программу в папку dist/DropPort, потом Inno Setup
+делает из неё установщик. Всё временное лежит в папке build. Всё, что печатается
+на экран, попадает и в журнал build-log.txt.
 """
 import os
 import platform
@@ -9,15 +10,20 @@ import subprocess
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
-from config import NAME  # noqa: E402
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent.parent
+sys.path[:0] = [str(ROOT), str(ROOT / 'installers')]
+from config import APP_ID, NAME, VERSION  # noqa: E402
+from licenses import collect  # noqa: E402
 
 WINDOWS = sys.platform == 'win32'
 LOG = ROOT / 'build-log.txt'
 VENV = ROOT / 'build' / 'venv'
 PYTHON = VENV / ('Scripts/python.exe' if WINDOWS else 'bin/python')
-PROGRAM = ROOT / 'dist' / (f'{NAME}.exe' if WINDOWS else NAME)
+LIBRARIES = VENV / ('Lib' if WINDOWS else 'lib/python%d.%d' % sys.version_info[:2])
+FOLDER = ROOT / 'dist' / NAME
+PROGRAM = FOLDER / (f'{NAME}.exe' if WINDOWS else NAME)
+SETUP = ROOT / 'dist' / f'{NAME}-Setup.exe'
 
 
 class BuildError(Exception):
@@ -62,8 +68,22 @@ def build_anyway():
         return False
 
 
+def find_inno_setup():
+    """Где лежит компилятор Inno Setup 6. None — его на компьютере нет."""
+    for name, inside in (('ProgramFiles(x86)', ''), ('ProgramFiles', ''),
+                         ('LOCALAPPDATA', 'Programs')):
+        compiler = Path(os.environ.get(name, ''), inside, 'Inno Setup 6', 'ISCC.exe')
+        if compiler.is_file():
+            return compiler
+    return None
+
+
 def build():
     check_program_is_closed()
+    inno_setup = find_inno_setup()
+    if WINDOWS and not inno_setup:
+        raise BuildError('Нет Inno Setup 6, он делает установщик. Поставьте его с '
+                         'https://jrsoftware.org/isdl.php и начните сборку снова.')
 
     # на Linux окно рисует системный GTK, его видно только с этим параметром
     options = [] if WINDOWS else ['--system-site-packages']
@@ -73,7 +93,7 @@ def build():
 
     if not run('Ставлю зависимости (нужен интернет, займёт несколько минут)',
                PYTHON, '-m', 'pip', 'install', '--disable-pip-version-check',
-               '--progress-bar', 'off', '-r', 'requirements-build.txt'):
+               '--progress-bar', 'off', '-r', HERE / 'requirements.txt'):
         raise BuildError('Не получилось поставить зависимости. Проверьте интернет.')
 
     if not run('Проверяю программу тестами', PYTHON, '-m', 'pytest', '-rs'):
@@ -81,7 +101,7 @@ def build():
             raise BuildError('Сборка остановлена: тесты не прошли.')
 
     if not run('Собираю программу', PYTHON, '-m', 'PyInstaller',
-               '--onefile', '--windowed', '--noconfirm', '--clean', '--name', NAME,
+               '--onedir', '--windowed', '--noconfirm', '--clean', '--name', NAME,
                '--icon', ROOT / 'web' / 'common' / 'icon.ico',
                '--add-data', f'{ROOT / "web"}{os.pathsep}web',
                '--specpath', 'build', '--workpath', 'build/pyinstaller',
@@ -90,21 +110,25 @@ def build():
     if not PROGRAM.exists():
         raise BuildError(f'Сборка прошла, но файла {PROGRAM} нет. '
                          'Возможно, его удалил антивирус.')
+    collect(LIBRARIES / 'site-packages', FOLDER / 'licenses')
+
+    if WINDOWS and not run('Делаю установщик', inno_setup, '/Qp', f'/DName={NAME}',
+                           f'/DAppId={APP_ID}', f'/DVersion={VERSION}',
+                           HERE / 'installer.iss'):
+        raise BuildError('Не получилось сделать установщик.')
 
 
 def main():
     LOG.write_text('', encoding='utf-8')
-    say(f'{NAME}: {platform.platform()}, Python {sys.version}')
+    say(f'{NAME} {VERSION}: {platform.platform()}, Python {sys.version}')
     try:
         build()
     except BuildError as error:
         say(f'\nНЕ ГОТОВО. {error}')
         say(f'Подробности в файле {LOG}')
         return 1
-    say(f'\nГОТОВО: {PROGRAM}')
-    say('Перенесите этот файл на рабочий стол и запускайте оттуда.')
-    if WINDOWS:
-        os.startfile(PROGRAM.parent)
+    # на Linux этот файл запускают только для проверки: установщика там не будет
+    say(f'\nГОТОВО: {SETUP if WINDOWS else FOLDER}')
     return 0
 
 
