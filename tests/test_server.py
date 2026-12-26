@@ -260,7 +260,9 @@ def test_russian_text_is_readable(get, store, tmp_path, encoding, declared):
 
 
 @pytest.mark.parametrize('name', [
-    'Отчёт за март.docx', 'a"b;c%20&#?.pdf', "it's (1).xlsx", '100%.epub',
+    'Отчёт за март.docx', 'a;b=c%20&#1.pdf', "it's (1).xlsx", '100%.epub',
+    pytest.param('a"b?.pdf', marks=pytest.mark.skipif(
+        system.WINDOWS, reason='на Windows таких имён не бывает')),
 ])
 def test_download_keeps_the_name(get, store, folder, name):
     (folder / name).write_text('x')
