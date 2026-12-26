@@ -1,5 +1,6 @@
 """Запуск программы: окно, где добавляют страницы, и раздача для планшета."""
 import json
+import logging
 import os
 
 import segno
@@ -61,13 +62,16 @@ class WindowApi:
 
     def _add(self, paths):
         """Добавить всё, что получится. Вернуть, что не получилось, для показа."""
-        problems = [self._store.add(path) for path in paths or []]
+        problems = [self._store.add(path) for path in paths or ()]
         return '\n'.join(filter(None, problems))
 
     def _on_drop(self, event):
         paths = self._drops.take(event)
-        problems = self._add(paths) if paths else (
-            'Не получилось узнать, где лежит файл. Добавьте его кнопкой.')
+        problems = self._add(filter(None, paths))
+        if not paths or None in paths:
+            problems += ('\nНе получилось узнать, где лежит то, что вы перетащили. '
+                         'Добавьте это кнопкой.')
+        problems = problems.strip()
         self._window.evaluate_js(f'act({json.dumps(problems)})')
 
     def _on_loaded(self):
@@ -76,8 +80,8 @@ class WindowApi:
             self._on_drop, prevent_default=True)
 
     def _show(self):
-        if self._window:
-            self._window.restore()
+        if self._window and self._window.native:   # окно уже нарисовано
+            system.show_window(self._window)
 
 
 def main():
@@ -86,6 +90,10 @@ def main():
     api = WindowApi(store, sharing)
     if not system.is_first_copy(api._show):
         return
+    system.start_log()
+    if not system.has_webview2():
+        system.offer_webview2()
+        return
     system.set_window_class()
     awake = system.keep_awake()    # noqa: F841 — держим, пока окно открыто
     api._window = webview.create_window(
@@ -93,7 +101,7 @@ def main():
         width=980, height=680, min_size=(760, 560), text_select=True,
         background_color='#0b0b0c' if store.theme == 'dark' else '#f3f3f1')
     api._window.events.loaded += api._on_loaded
-    webview.start(icon=str(WEB / 'common' / 'icon.svg'), localization={
+    webview.start(icon=str(system.ICON), localization={
         'linux.openFiles': 'Добавить страницы',
         'linux.openFolder': 'Добавить папку с сайтом',
     })
@@ -105,4 +113,8 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    try:
+        main()
+    except Exception:
+        logging.exception('Программа не запустилась')
+        raise

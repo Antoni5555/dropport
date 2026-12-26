@@ -10,9 +10,11 @@
 """
 import html
 import json
+import logging
 import mimetypes
 import re
 import socketserver
+import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -47,12 +49,13 @@ def find_file(folder, relative):
         folder = Path(folder).resolve()
         path = folder.joinpath(*parts).resolve()
         inside = path.relative_to(folder)    # ошибка, если ссылка увела наружу
-        if not path.exists():
+        # сам файл и все папки над ним, кроме корневой: ссылка могла привести
+        # к скрытому, а на Windows скрытое не обязано начинаться с точки
+        way = [path, *path.parents][:len(inside.parts)]
+        if not path.exists() or any(system.is_hidden(step) for step in way):
             return None
     except (OSError, ValueError, RuntimeError):
         return None
-    if any(part.startswith('.') for part in inside.parts):
-        return None                          # ссылка привела к скрытому файлу
     return path
 
 
@@ -212,6 +215,11 @@ class TabletServer(ThreadingHTTPServer):
         super().__init__((address, port), Handler)
         self.store = store
         self.host = f'{address}:{self.server_address[1]}'
+
+    def handle_error(self, *args):
+        # обрыв связи с планшетом — обычное дело, остальное пишем в журнал
+        if not isinstance(sys.exc_info()[1], ConnectionError):
+            logging.exception('Ошибка при ответе планшету')
 
     # обычный HTTPServer ищет имя компьютера в сети и без интернета может зависнуть
     server_bind = socketserver.TCPServer.server_bind

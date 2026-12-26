@@ -2,6 +2,7 @@
 import json
 import os
 import socket
+import subprocess
 import threading
 from http.client import HTTPConnection
 from urllib.parse import quote
@@ -9,6 +10,7 @@ from urllib.parse import quote
 import pytest
 
 import server
+import system
 from config import NAME
 from server import Sharing, TabletServer
 from sites import Store
@@ -91,6 +93,7 @@ def test_folder_address_gets_slash(get, store, folder):
     '/.env', '/.git/config', '/%2eenv', '/css/../.env', '/css/%2e%2e/.env',
     '/../secret.txt', '/%2e%2e/secret.txt', '/..%2fsecret.txt', '/..%5csecret.txt',
     '//etc/passwd', '/%2fetc/passwd', '/empty/', '/no.html', '/%00', '/' + 'a' * 5000,
+    '/C:/Windows/win.ini', '/C:%5cWindows%5cwin.ini', '/%5c%5cserver%5cshare', '/NUL',
 ])
 def test_forbidden_paths(get, store, folder, url):
     answer = get(add(store, folder) + url)
@@ -109,6 +112,14 @@ def test_links_do_not_lead_outside(get, store, folder):
     base = add(store, folder)
     for url in ('/link.txt', '/up/secret.txt', '/env.txt', '/loop'):
         assert get(base + url).status == 404
+
+
+@pytest.mark.skipif(not system.WINDOWS, reason='такая отметка есть только на Windows')
+def test_files_marked_hidden(get, store, folder):
+    base = add(store, folder)
+    assert get(f'{base}/docs/').status == 200
+    subprocess.run(['attrib', '+h', str(folder / 'docs')], check=True)
+    assert get(f'{base}/docs/').status == 404
 
 
 def test_single_file_hides_its_neighbours(get, store, tmp_path):
