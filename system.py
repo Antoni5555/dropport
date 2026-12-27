@@ -171,11 +171,30 @@ def window_icon():
     return str(ICON)
 
 
-def set_window_class():
-    """Linux: связать окно со значком программы на панели."""
-    if not WINDOWS:
-        from gi.repository import GLib
-        GLib.set_prgname(APP_ID)
+def prepare_window():
+    """Linux: связать окно со значком на панели и открыть его без ожидания.
+
+    GTK при запуске будит службу рабочего стола xdg-desktop-portal, нам не нужную.
+    На некоторых рабочих столах она не отвечает, и окна не было бы 25 секунд и дольше.
+    Шину, по которой GTK её зовёт, прячем только на время запуска: дальше она нужна
+    чтению с экрана и запрету сна. Поэтому вызывать раньше keep_awake.
+    """
+    if WINDOWS:
+        return
+    from gi.repository import GLib
+    GLib.set_prgname(APP_ID)       # до загрузки GTK: имя окна он берёт отсюда
+    from webview.platforms import gtk
+    gtk.setup_app()
+    bus = 'DBUS_SESSION_BUS_ADDRESS'
+    address = os.environ.get(bus)
+    os.environ[bus] = 'disabled:'
+    try:
+        gtk._app.register()
+    finally:
+        if address is None:
+            del os.environ[bus]
+        else:
+            os.environ[bus] = address
 
 
 class Drops:

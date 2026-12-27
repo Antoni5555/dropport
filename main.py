@@ -106,7 +106,7 @@ def main():
     if not system.has_webview2():
         system.offer_webview2()
         return
-    system.set_window_class()
+    system.prepare_window()
     awake = system.keep_awake()    # noqa: F841 — держим, пока окно открыто
     api._window = webview.create_window(
         NAME, (WEB / 'window' / 'index.html').as_uri(), js_api=api,

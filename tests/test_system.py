@@ -1,5 +1,6 @@
 """Различия Linux и Windows. Проверки Windows работают и на Linux: реестр поддельный."""
 import contextlib
+import os
 import sys
 import threading
 from types import SimpleNamespace
@@ -33,6 +34,26 @@ def test_window_opens_without_an_icon(monkeypatch, svg):
         GLib=SimpleNamespace(Error=OSError),
         GdkPixbuf=SimpleNamespace(Pixbuf=SimpleNamespace(new_from_file=read))))
     assert system.window_icon() == (str(system.ICON) if svg else None)
+
+
+@pytest.mark.parametrize('address', ['unix:path=/run/bus', None])
+def test_gtk_starts_without_the_bus(monkeypatch, address):
+    """Иначе GTK ждал бы службу рабочего стола. После запуска шина снова на месте."""
+    name = 'DBUS_SESSION_BUS_ADDRESS'
+    monkeypatch.setenv(name, address or '')
+    if address is None:
+        monkeypatch.delenv(name)
+    seen = []
+    gtk = SimpleNamespace(setup_app=lambda: None, _app=SimpleNamespace(
+        register=lambda: seen.append(os.environ[name])))
+    platforms = type('', (), {'gtk': property(lambda _: seen.append('gtk') or gtk)})()
+    monkeypatch.setattr(system, 'WINDOWS', False)
+    monkeypatch.setitem(sys.modules, 'gi.repository', SimpleNamespace(
+        GLib=SimpleNamespace(set_prgname=seen.append)))
+    monkeypatch.setitem(sys.modules, 'webview.platforms', platforms)
+    system.prepare_window()
+    assert seen == [system.APP_ID, 'gtk', 'disabled:']   # имя — до загрузки GTK
+    assert os.environ.get(name) == address
 
 
 @pytest.mark.parametrize('name, marks, hidden', [
