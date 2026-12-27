@@ -54,9 +54,11 @@ def main():
         ]}), encoding='utf-8')
 
         place = 'APPDATA' if system.WINDOWS else 'XDG_CONFIG_HOME'
+        start = time.monotonic()
         program = subprocess.Popen(sys.argv[1:], env={**os.environ, place: temp})
         try:
             problem = check(settings, program)
+            seconds = time.monotonic() - start
         finally:
             program.kill()
             program.wait()
@@ -64,7 +66,7 @@ def main():
             log = settings.with_name(f'{APP_ID}.log')
             print(log.read_text(encoding='utf-8') if log.exists() else 'Журнала нет')
             sys.exit(f'НЕ РАБОТАЕТ: {problem}')
-    print(f'РАБОТАЕТ: {NAME} открыл окно и отдал файл')
+    print(f'РАБОТАЕТ: {NAME} открыл окно и отдал файл за {seconds:.0f} с')
 
 
 if __name__ == '__main__':
