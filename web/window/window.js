@@ -102,6 +102,7 @@ function draw() {
   $('drop-text').textContent = `${amount ? 'Файл или папку.' : 'Подойдут HTML, PDF, Word, Excel и любые другие файлы.'} `
     + 'Если рядом лежат картинки и стили, берите всю папку.';
 
+  $('unsaved').hidden = !state.unsaved;
   $('problem-network').hidden = state.problem !== 'network';
   $('problem-port').hidden = state.problem !== 'port';
   $('port').textContent = state.port;

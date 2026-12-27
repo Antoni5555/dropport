@@ -10,6 +10,7 @@ from urllib.parse import quote, unquote
 import pytest
 
 import server
+import sites
 import system
 from config import NAME
 from server import Sharing, TabletServer
@@ -396,6 +397,22 @@ def test_port_is_kept(store, monkeypatch):
         again.change_port()                    # номер меняется только по просьбе
         assert again.url and again.store.port != port
         again.stop()
+
+
+def test_sharing_works_when_settings_are_not_saved(store, monkeypatch):
+    def busy(*paths):
+        raise PermissionError(13, 'занято')
+
+    monkeypatch.setattr(server.system, 'home_address', lambda: '127.0.0.1')
+    monkeypatch.setattr(sites.os, 'replace', busy)
+    sharing = Sharing(store)
+    sharing.check()
+    assert store.unsaved and sharing.problem == ''
+    with socket.create_connection(('127.0.0.1', store.port), timeout=5) as tablet:
+        host = sharing.server.host.encode()
+        tablet.sendall(b'GET / HTTP/1.0\r\nHost: ' + host + b'\r\n\r\n')
+        assert b'200' in tablet.recv(100)
+    sharing.stop()
 
 
 def test_network_lost_and_found(store, monkeypatch):

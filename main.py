@@ -29,6 +29,7 @@ class WindowApi:
         self._window = None
 
     def state(self):
+        self._store.save_again()
         self._sharing.check()
         url = self._sharing.url
         sites = self._store.sites[::-1]
@@ -41,6 +42,7 @@ class WindowApi:
             'qr': segno.make(url).svg_data_uri(border=3) if url else '',
             'port': self._store.port,
             'problem': self._sharing.problem,
+            'unsaved': self._store.unsaved,
             'sites': [self._row(site) for site in sites],
         }
 
@@ -117,6 +119,7 @@ def main():
         'windows.fileFilter.allFiles': 'Все файлы',
     })
     sharing.stop()
+    store.save_again()             # вдруг файл настроек был занят до последнего
     # Окно могли закрыть посреди запроса. Не ждём ответа, которого уже не будет:
     # зависшая программа не дала бы открыть себя снова. Список терять нечему:
     # он сохраняется сразу при каждом изменении.

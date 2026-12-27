@@ -2,15 +2,42 @@
 import json
 import os
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
+import sites
 from sites import Site, Store
 
 
 @pytest.fixture
 def store(tmp_path):
     return Store(tmp_path / 'settings' / 'settings.json')
+
+
+@pytest.fixture
+def busy(monkeypatch):
+    """Файл настроек держит другая программа: times раз подряд его не заменить."""
+    busy = SimpleNamespace(times=0, pauses=[])
+    replace = os.replace
+
+    def replace_later(*paths):
+        if busy.times:
+            busy.times -= 1
+            raise PermissionError(13, 'занято')
+        replace(*paths)
+
+    monkeypatch.setattr(sites.os, 'replace', replace_later)
+    monkeypatch.setattr(sites.time, 'sleep', busy.pauses.append)   # не ждём, считаем
+    return busy
+
+
+@pytest.fixture
+def pages(tmp_path):
+    pages = [tmp_path / f'{name}.html' for name in 'abc']
+    for page in pages:
+        page.write_text('')
+    return pages
 
 
 def test_list_is_kept_between_runs(store, tmp_path):
@@ -118,6 +145,76 @@ def test_no_access_is_not_a_crash(store, tmp_path):
     finally:
         page.parent.chmod(0o755)
     assert store.sites[0].problem() == ''
+
+
+def test_short_trouble_does_not_stop_saving(store, busy, pages, monkeypatch):
+    drafts = []
+    write = Path.write_text
+    monkeypatch.setattr(Path, 'write_text', lambda *args, **options: (
+        drafts.append(args[0]), write(*args, **options)))
+    busy.times = 2
+    assert store.add(pages[0]) == '' and not store.unsaved
+    assert Store(store.file).sites == store.sites
+    # новый черновик антивирус стал бы проверять заново, и помеха не кончилась бы
+    assert len(drafts) == 1
+
+
+def test_long_trouble_is_reported_and_nothing_is_lost(store, busy, pages):
+    store.add(pages[0])
+    busy.times = 1000
+    assert [store.add(page) for page in pages[1:]] == ['', '']
+    store.save_again()                         # окно пробует, пока не получится
+    assert store.unsaved and len(store.sites) == 3
+    assert 0 < sum(busy.pauses) < 1            # на всю пачку, а не на каждый файл
+    assert len(Store(store.file).sites) == 1   # прежний файл цел
+    busy.times = 1                             # помеха почти кончилась
+    store.save_again()
+    assert not store.unsaved
+    assert Store(store.file).sites == store.sites
+
+
+@pytest.mark.parametrize('change', [
+    lambda store: store.remove([store.sites[0].id]),
+    lambda store: store.rename(store.sites[0].id, 'Новая подпись'),
+    lambda store: store.set(theme='dark'),
+    lambda store: store.set(port=8799),
+], ids=['remove', 'rename', 'theme', 'port'])
+def test_every_change_can_be_saved_later(store, busy, pages, change):
+    store.add(pages[0])
+    before = store.file.read_text(encoding='utf-8')
+    busy.times = 1000
+    change(store)
+    assert store.unsaved
+    assert store.file.read_text(encoding='utf-8') == before
+    busy.times = 0
+    store.save_again()
+    again = Store(store.file)
+    assert not store.unsaved
+    assert (again.sites, again.theme, again.port) == (
+        store.sites, store.theme, store.port)
+    assert store.file.read_text(encoding='utf-8') != before
+
+
+def test_full_disk_is_reported(store, busy, pages, monkeypatch):
+    def full(*args, **options):
+        raise OSError(28, 'нет места')
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, 'write_text', full)
+        assert store.add(pages[0]) == ''
+        assert store.unsaved
+    store.save_again()
+    assert not store.unsaved and Store(store.file).sites == store.sites
+
+
+def test_name_in_old_encoding_is_saved(store, tmp_path):
+    try:
+        page = tmp_path / os.fsdecode('Отчёт'.encode('cp1251') + b'.html')
+        page.write_text('')
+    except (OSError, UnicodeError):
+        pytest.skip('здесь таких имён не бывает')
+    assert store.add(page) == '' and not store.unsaved
+    assert Store(store.file).sites == store.sites
 
 
 def test_folder_without_index(store, tmp_path):

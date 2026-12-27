@@ -1,13 +1,18 @@
 """Список добавленных файлов и папок и настройки. Всё хранится в одном JSON-файле."""
 import json
+import logging
 import os
 import threading
+import time
 import uuid
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from folders import Reader, has_files, is_page
 from system import is_hidden
+
+# Паузы перед попытками записать настройки, в секундах: файл бывает занят мгновение
+PAUSES = (0, .05, .1, .25)
 
 
 @dataclass
@@ -62,12 +67,14 @@ class Store:
         self.port = None               # выбирается при первом запуске
         self.theme = ''                # '' — как в системе, иначе light или dark
         self.sites = []                # новые в конце, показываем их первыми
+        self.unsaved = False           # последнее изменение не попало в файл
         self.reader = Reader()
         self._load()
 
     def _load(self):
         try:
-            data = json.loads(self.file.read_text(encoding='utf-8'))
+            text = self.file.read_text(encoding='utf-8', errors='surrogatepass')
+            data = json.loads(text)
             sites = [Site(**item) for item in data['sites']]
         except FileNotFoundError:
             return
@@ -79,18 +86,45 @@ class Store:
         self.theme = data.get('theme', '')
         self.sites = sites
 
-    def _save(self):
+    def save_again(self):
+        """Повторить запись, если она не вышла. Ту, что идёт сейчас, дождаться."""
+        with self.lock:
+            if self.unsaved:
+                self._save(again=True)
+
+    def _save(self, again=False):
+        """Записать настройки. Не вышло — unsaved: окно скажет и будет пробовать ещё.
+
+        На Windows файл может ненадолго занять антивирус или синхронизация.
+        """
         data = {
             'port': self.port,
             'theme': self.theme,
             'sites': [asdict(site) for site in self.sites],
         }
-        self.file.parent.mkdir(parents=True, exist_ok=True)
+        text = json.dumps(data, ensure_ascii=False, indent=2)
         # сначала пишем рядом, потом подменяем: сбой посреди записи не испортит список
         draft = self.file.with_suffix('.tmp')
-        text = json.dumps(data, ensure_ascii=False, indent=2)
-        draft.write_text(text, encoding='utf-8')
-        os.replace(draft, self.file)
+        written = False
+        # уже знаем, что файл занят, — пробуем один раз: пачка не копит ожидание
+        pauses = PAUSES if again or not self.unsaved else PAUSES[:1]
+        for pause in pauses:
+            time.sleep(pause)
+            try:
+                if not written:
+                    self.file.parent.mkdir(parents=True, exist_ok=True)
+                    # surrogatepass: в имени файла бывают буквы старой кодировки
+                    draft.write_text(text, encoding='utf-8', errors='surrogatepass')
+                    written = True   # заново не пишем: антивирус проверял бы его снова
+                os.replace(draft, self.file)
+            except OSError as problem:
+                error = problem
+            else:
+                self.unsaved = False
+                return
+        if not self.unsaved:
+            logging.error('Настройки не сохранились: %s', error)
+        self.unsaved = True
 
     def add(self, path):
         """Добавить файл или папку. Возвращает текст ошибки или пустую строку."""
