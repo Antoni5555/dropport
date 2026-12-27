@@ -35,13 +35,22 @@ SKIP = {'node_modules', 'venv', '__pycache__', 'site-packages'}
 
 def visible(folder):
     """Содержимое папки без скрытого, служебного и ссылок в другие места."""
+    with os.scandir(folder) as entries:
+        return [entry for entry in entries if is_visible(entry)]
+
+
+def is_visible(entry):
+    """Ошибка на одном файле прячет только его, соседние остаются в списке."""
     try:
-        with os.scandir(folder) as entries:
-            return [entry for entry in entries
-                    if entry.name.lower() not in SKIP and not is_hidden(entry)
-                    and not entry.is_symlink() and not entry.is_junction()]
+        # Ссылки отсеиваем до проверки на скрытость: Windows ищет свойства там, куда
+        # ссылка ведёт, а у сломанной там ничего нет. Папка это или файл, узнаём тоже
+        # здесь: ответ запомнится, и дальше ошибке взяться неоткуда
+        return (entry.name.lower() not in SKIP
+                and not entry.is_symlink() and not entry.is_junction()
+                and not is_hidden(entry)
+                and (entry.is_dir() or entry.is_file()))
     except OSError:
-        return []            # нет прав или папку только что убрали
+        return False
 
 
 def is_page(name):
@@ -57,7 +66,11 @@ def has_files(folder):
     """Есть ли что показать здесь или глубже. Поиск встаёт на первом найденном."""
     queue = deque([folder])
     while queue:
-        for entry in visible(queue.popleft()):
+        try:
+            entries = visible(queue.popleft())
+        except OSError:
+            continue             # нет прав или папку только что убрали
+        for entry in entries:
             if is_shown(entry):
                 return True
             if entry.is_dir():
@@ -125,14 +138,16 @@ class Reader:
         что-то добавили, убрали или переименовали. Время прежнее — не читаем."""
         try:
             changed = os.stat(folder).st_mtime_ns
+            if folder not in self.levels or self.levels[folder][0] != changed:
+                if time.time_ns() - changed < 3_000_000_000:
+                    changed = None           # папку меняют прямо сейчас, не запоминаем
+                entries = sorted(visible(folder), key=lambda entry: entry.name)
+                self.levels[folder] = (
+                    changed,
+                    [entry.name for entry in entries if is_shown(entry)],
+                    [entry.path for entry in entries if entry.is_dir()])
         except OSError:
+            # нет прав или папку только что убрали. Не запоминаем: доступ могут вернуть,
+            # а время папки от этого не изменится
             return [], []
-        if folder not in self.levels or self.levels[folder][0] != changed:
-            if time.time_ns() - changed < 3_000_000_000:
-                changed = None               # папку меняют прямо сейчас, не запоминаем
-            entries = sorted(visible(folder), key=lambda entry: entry.name)
-            self.levels[folder] = (
-                changed,
-                [entry.name for entry in entries if is_shown(entry)],
-                [entry.path for entry in entries if entry.is_dir()])
         return self.levels[folder][1:]

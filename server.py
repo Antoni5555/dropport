@@ -171,7 +171,7 @@ class Handler(BaseHTTPRequestHandler):
             self.redirect(f'/s/{site.id}/')
             return
         root = Path(site.path)
-        if not root.exists():
+        if site.problem():
             self.send_page(404, 'Файл перенесли или удалили')
             return
         if root.is_file():                   # один файл: соседние не отдаём

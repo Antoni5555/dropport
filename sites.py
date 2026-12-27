@@ -6,7 +6,7 @@ import uuid
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from folders import PAGES, Reader, has_files, is_page
+from folders import Reader, has_files, is_page
 from system import is_hidden
 
 
@@ -20,19 +20,20 @@ class Site:
     def __post_init__(self):
         if self.folder is None:
             # запись старой версии: файлами тогда были только HTML
-            path = Path(self.path)
-            self.folder = path.is_dir() or path.suffix.lower() not in PAGES
+            self.folder = os.path.isdir(self.path) or not is_page(self.path)
 
     def problem(self):
         """Что не так с файлом. Пустая строка — всё в порядке."""
-        # окно спрашивает каждые 3 секунды, поэтому внутрь папки не заглядываем
-        if Path(self.path).exists():
+        # Окно спрашивает каждые 3 секунды, поэтому внутрь папки не заглядываем.
+        # os.path, а не Path.exists(): тот на «нет доступа» падает, и одна такая
+        # запись не дала бы показать весь список
+        if os.path.exists(self.path):
             return ''
         return f'{"Папку" if self.is_folder() else "Файл"} перенесли или удалили'
 
     def is_folder(self):
-        path = Path(self.path)
-        return path.is_dir() or self.folder and not path.exists()
+        return (os.path.isdir(self.path)
+                or self.folder and not os.path.exists(self.path))
 
     def type(self):
         """Пометка документа: DOCX, PDF. У папок и страниц её нет."""
@@ -94,12 +95,13 @@ class Store:
     def add(self, path):
         """Добавить файл или папку. Возвращает текст ошибки или пустую строку."""
         path = Path(path).absolute()
-        if path.is_dir():
+        folder = os.path.isdir(path)
+        if folder:
             if problem := too_much(path):
                 return problem
             if not has_files(path):
                 return f'В папке «{path.name}» нечего показать'
-        elif not path.is_file():
+        elif not os.path.isfile(path):
             return f'Файл «{path.name}» не найден'
         elif is_hidden(path):
             return f'«{path.name}» — скрытый или служебный файл, такие не добавляем'
@@ -109,8 +111,7 @@ class Store:
         with self.lock:
             if any(site.path == str(path) for site in self.sites):
                 return f'«{path.name}» уже в списке'
-            site = Site(uuid.uuid4().hex[:8], str(path), label or str(path),
-                        path.is_dir())
+            site = Site(uuid.uuid4().hex[:8], str(path), label or str(path), folder)
             # «Отчёт» DOCX и «Отчёт» PDF и так различаются пометкой
             if any((other.label, other.type()) == (label, site.type())
                    for other in self.sites):

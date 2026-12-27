@@ -83,6 +83,23 @@ def test_home_page_and_list(get, store, folder):
         assert extra not in tree
 
 
+def test_no_access_to_one_does_not_hide_the_rest(get, store, folder):
+    closed = folder.parent / 'closed'
+    closed.mkdir()
+    (closed / 'page.html').write_text('')
+    base = add(store, closed / 'page.html')
+    add(store, folder)
+    closed.chmod(0)
+    try:
+        if os.path.exists(closed / 'page.html'):
+            pytest.skip('здесь доступ к папке так не закрыть')
+        tree = json.loads(get('/_/tree').body)
+        assert [item['label'] for item in tree] == ['site']
+        assert get(f'{base}/').status == 404
+    finally:
+        closed.chmod(0o755)
+
+
 def test_folder_opens_with_its_files(get, store, folder):
     base = add(store, folder)
     page = get(f'{base}/')

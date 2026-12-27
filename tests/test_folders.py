@@ -5,6 +5,7 @@ import time
 import pytest
 
 import folders
+import system
 
 
 @pytest.fixture
@@ -93,6 +94,46 @@ def test_links_are_not_followed(folder):
         pytest.skip('здесь нельзя создать символическую ссылку')
     assert not folders.has_files(folder / 'images')
     assert tree(folders.Reader(), folder / 'images') == []
+
+
+def test_broken_links_do_not_hide_the_folder(folder, monkeypatch):
+    try:
+        os.symlink(folder / 'gone.html', folder / 'broken.html')
+        os.symlink(folder / 'loop', folder / 'loop')
+    except OSError:
+        pytest.skip('здесь нельзя создать символическую ссылку')
+    # как на Windows: скрыт файл или нет, видно только по его свойствам,
+    # а у сломанной ссылки их не спросить
+    monkeypatch.setattr(folders, 'is_hidden',
+                        lambda entry: system.is_hidden(entry) or not entry.stat())
+    assert folders.has_files(folder)
+    assert folders.count(tree(folders.Reader(), folder)) == (2, 1)
+
+
+def test_one_bad_file_does_not_hide_the_rest(folder, monkeypatch):
+    def is_hidden(entry):
+        if entry.name == 'page.html':
+            raise PermissionError(entry.path)
+        return system.is_hidden(entry)
+
+    monkeypatch.setattr(folders, 'is_hidden', is_hidden)
+    assert folders.has_files(folder)
+    names = [item['name'] for item in tree(folders.Reader(), folder)]
+    assert names == ['docs', 'site']
+
+
+def test_folder_that_did_not_open_is_read_again(folder, monkeypatch):
+    make_old(folder)                           # время папки потом не изменится
+    reader = folders.Reader()
+
+    def closed(path):
+        raise PermissionError(path)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(folders.os, 'scandir', closed)
+        assert tree(reader, folder) == []
+        assert not folders.has_files(folder)
+    assert folders.count(tree(reader, folder)) == (2, 1)
 
 
 def test_missing_folder_is_empty(folder):

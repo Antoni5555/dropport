@@ -1,10 +1,11 @@
 """Список добавленного: добавление, подписи и сохранение между запусками."""
 import json
+import os
 from pathlib import Path
 
 import pytest
 
-from sites import Store
+from sites import Site, Store
 
 
 @pytest.fixture
@@ -97,6 +98,26 @@ def test_problem_is_reported(store, tmp_path):
     for lost in (store.sites[2], Store(store.file).sites[2]):   # и после перезапуска
         assert lost.problem() == 'Файл перенесли или удалили'
         assert (lost.is_folder(), lost.type()) == (False, 'DOCX')
+
+
+def test_no_access_is_not_a_crash(store, tmp_path):
+    """Иначе одна такая запись не дала бы показать весь список."""
+    page = tmp_path / 'closed' / 'page.html'
+    page.parent.mkdir()
+    page.write_text('')
+    store.add(page)
+    page.parent.chmod(0)
+    try:
+        if os.path.exists(page):
+            pytest.skip('здесь доступ к папке так не закрыть')
+        lost = store.sites[0]
+        assert lost.problem() == 'Файл перенесли или удалили'
+        assert (lost.is_folder(), lost.type()) == (False, '')
+        assert 'не найден' in store.add(page)
+        assert not Site(lost.id, lost.path, lost.label).folder    # запись старой версии
+    finally:
+        page.parent.chmod(0o755)
+    assert store.sites[0].problem() == ''
 
 
 def test_folder_without_index(store, tmp_path):
