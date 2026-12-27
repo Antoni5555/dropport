@@ -160,6 +160,17 @@ def keep_awake():
     return bus                 # запрет действует, пока открыто соединение
 
 
+def window_icon():
+    """Значок окна. None — GTK не прочитал SVG: пусть окно откроется хоть без значка."""
+    if not WINDOWS:
+        from gi.repository import GdkPixbuf, GLib
+        try:
+            GdkPixbuf.Pixbuf.new_from_file(str(ICON))
+        except GLib.Error:
+            return None
+    return str(ICON)
+
+
 def set_window_class():
     """Linux: связать окно со значком программы на панели."""
     if not WINDOWS:

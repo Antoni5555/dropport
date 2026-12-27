@@ -28,7 +28,8 @@ Maintainer: Antoni
 Section: utils
 Priority: optional
 Installed-Size: {{size}}
-Depends: python3 (>= 3.12), python3-gi, gir1.2-gtk-3.0, gir1.2-webkit2-4.1
+Depends: python3 (>= 3.12), python3-gi, gir1.2-gtk-3.0, gir1.2-webkit2-4.1, \
+librsvg2-common
 Description: {ABOUT}
  Перетащите файлы и папки в окно программы и наведите камеру планшета или
  телефона на QR-код. Работает дома, без интернета и хостинга.

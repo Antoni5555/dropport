@@ -113,7 +113,7 @@ def main():
         width=980, height=680, min_size=(760, 560), text_select=True,
         background_color='#0b0b0c' if store.theme == 'dark' else '#f3f3f1')
     api._window.events.loaded += api._on_loaded
-    webview.start(icon=str(system.ICON), localization={
+    webview.start(icon=system.window_icon(), localization={
         'linux.openFiles': 'Добавить файлы',
         'linux.openFolder': 'Добавить папку',
         'windows.fileFilter.allFiles': 'Все файлы',

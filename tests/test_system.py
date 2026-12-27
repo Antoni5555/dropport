@@ -21,6 +21,20 @@ def test_icon_exists():
     assert system.ICON.is_file()
 
 
+@pytest.mark.parametrize('svg', [True, False])
+def test_window_opens_without_an_icon(monkeypatch, svg):
+    """Linux: SVG читает отдельный пакет, а его может и не быть."""
+    def read(path):
+        if not svg:
+            raise OSError(path)
+
+    monkeypatch.setattr(system, 'WINDOWS', False)
+    monkeypatch.setitem(sys.modules, 'gi.repository', SimpleNamespace(
+        GLib=SimpleNamespace(Error=OSError),
+        GdkPixbuf=SimpleNamespace(Pixbuf=SimpleNamespace(new_from_file=read))))
+    assert system.window_icon() == (str(system.ICON) if svg else None)
+
+
 @pytest.mark.parametrize('name, marks, hidden', [
     ('index.html', 0, False),
     ('.env', 0, True),
